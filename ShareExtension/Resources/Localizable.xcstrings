@@ -1,0 +1,15 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Cancel" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消" } } } },
+    "Close" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关闭" } } } },
+    "Done" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Done" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "完成" } } } },
+    "Luros shared storage is unavailable." : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Luros shared storage is unavailable." } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Luros 共享存储当前不可用。" } } } },
+    "Saving to Luros…" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Saving to Luros…" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在保存到 Luros…" } } } },
+    "Saved. Open Luros to review your attachments." : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Saved. Open Luros to review your attachments." } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已保存。打开 Luros 即可查看附件。" } } } },
+    "Select no more than 8 shared items." : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Select no more than 8 shared items." } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "一次最多分享 8 个项目。" } } } },
+    "The shared content exceeds the 64 MiB limit." : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "The shared content exceeds the 64 MiB limit." } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分享内容超过 64 MiB 限制。" } } } },
+    "This item could not be shared with Luros." : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "This item could not be shared with Luros." } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法将此项目分享到 Luros。" } } } }
+  },
+  "version" : "1.1"
+}
