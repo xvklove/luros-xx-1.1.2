@@ -975,6 +975,8 @@ def _apply_minimal_overrides(graph: BuildGraph, config: str) -> None:
                 t["LurosAgent"].frameworks.append(fw)
     if "MarkdownView" in t:
         t["MarkdownView"].swift_flags.extend(["-enable-upcoming-feature", "IsolatedDefaultValues"])
+    if "DisplayLink" in t:
+        t["DisplayLink"].swift_flags.extend(["-enable-upcoming-feature", "IsolatedDefaultValues"])
 
 
 def build_graph(config: str = "release", overlay: dict[str, Path] | None = None) -> BuildGraph:
