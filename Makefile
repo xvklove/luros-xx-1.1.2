@@ -52,7 +52,8 @@ APP_VERSION         := $(call xcconfig_setting,MARKETING_VERSION)
 # Version.xcconfig: CI passes its run number, a local build the commit count.
 # The xcconfig's own number is what an Xcode-run build carries.
 BUILD_NUMBER        ?= $(shell git -C "$(ROOT_DIR)" rev-list --count HEAD 2>/dev/null || echo 1)
-DEB_OUTPUT          ?= $(ROOT_DIR)/build/Packages/$(PACKAGE_ID)_$(APP_VERSION)_$(PACKAGE_ARCHITECTURE).deb
+PACKAGE_NAME_ARCHITECTURE := $(PACKAGE_ARCHITECTURE:iphoneos-%=%)
+DEB_OUTPUT          ?= $(ROOT_DIR)/build/Packages/$(PACKAGE_ID)-$(APP_VERSION)-$(FLAVOR)-$(PACKAGE_NAME_ARCHITECTURE).deb
 
 # The clang module holding the SDK's XPC_TYPE_* macros as C functions. Xcode
 # reaches it through SWIFT_INCLUDE_PATHS in Configuration/Base.xcconfig; the
@@ -87,6 +88,7 @@ ENTITLEMENTS        := $(ROOT_DIR)/Packaging/Luros.entitlements
 DAEMON_ENTITLEMENTS := $(ROOT_DIR)/Packaging/Lurosd.entitlements
 # The widget extension's (Widgets/Extension): sandboxed, the App Group alone.
 WIDGET_ENTITLEMENTS := $(ROOT_DIR)/Packaging/LurosWidgets.entitlements
+SHARE_ENTITLEMENTS  := $(ROOT_DIR)/Packaging/LurosShare.entitlements
 # The development templates whose product is an executable signed with its
 # own entitlements, an app or a command-line tool: both carry the app's GPU
 # list. A tweak or a preference bundle is a library and runs with the
@@ -98,7 +100,7 @@ TEMPLATE_ENTITLEMENTS := $(wildcard $(ROOT_DIR)/Extensions/Development/com.fluox
 APP_GROUP           := group.com.fluoxetine.luros
 LAUNCH_DAEMON       := $(ROOT_DIR)/Packaging/$(DAEMON_ID).plist
 # Every Swift source root, for the greps and the gates that read source.
-SOURCE_ROOTS        := $(ROOT_DIR)/Luros $(ROOT_DIR)/Lurosd $(ROOT_DIR)/Shared $(ROOT_DIR)/Widgets $(ROOT_DIR)/Workers $(ROOT_DIR)/Packages/LurosKit/Sources
+SOURCE_ROOTS        := $(ROOT_DIR)/Luros $(ROOT_DIR)/Lurosd $(ROOT_DIR)/Shared $(ROOT_DIR)/Widgets $(ROOT_DIR)/ShareExtension $(ROOT_DIR)/Workers $(ROOT_DIR)/Packages/LurosKit/Sources
 # The shared package: `make harness` runs its tests on the Mac.
 LUROSKIT           := $(ROOT_DIR)/Packages/LurosKit
 SWIFTPM_SCRATCH     ?= $(LUROSKIT)/.build
@@ -346,7 +348,7 @@ check:
 	@python3 -I -B "$(TEMPLATES_CHECK)" --no-build >/dev/null
 	@# Every console script says what a device run needs, sets up and checks.
 	@python3 -I -B "$(DEVICE_TOOL)" lint
-	@plutil -lint "$(ENTITLEMENTS)" "$(DAEMON_ENTITLEMENTS)" "$(WIDGET_ENTITLEMENTS)" "$(LAUNCH_DAEMON)" $(WORKER_ENTITLEMENTS)
+	@plutil -lint "$(ENTITLEMENTS)" "$(DAEMON_ENTITLEMENTS)" "$(WIDGET_ENTITLEMENTS)" "$(SHARE_ENTITLEMENTS)" "$(LAUNCH_DAEMON)" $(WORKER_ENTITLEMENTS)
 	@for entitlements in $(WORKER_ENTITLEMENTS); do \
 		! /usr/libexec/PlistBuddy -c 'Print :com.fluoxetine.luros.client' "$$entitlements" >/dev/null 2>&1 \
 			|| { echo "error: $${entitlements#$(ROOT_DIR)/} carries the client entitlement; workers reach the session host by socketpair only" >&2; exit 65; }; \
@@ -367,17 +369,18 @@ check:
 		|| { echo "error: the daemon and its sessions require a 10240 soft file-descriptor limit" >&2; exit 65; }
 	@[[ "$$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$(LAUNCH_DAEMON)")" == "@PREFIX@/usr/libexec/lurosd" ]] \
 		|| { echo "error: the launchd plist must start @PREFIX@/usr/libexec/lurosd" >&2; exit 65; }
-	@# One App Group, the same on the app and the widget extension and in the
-	@# snapshot's store; the packager reads both back out of the signed binaries.
-	@for entitlements in "$(ENTITLEMENTS)" "$(WIDGET_ENTITLEMENTS)"; do \
+	@# The app and both extensions use the same App Group for their shared data.
+	@for entitlements in "$(ENTITLEMENTS)" "$(WIDGET_ENTITLEMENTS)" "$(SHARE_ENTITLEMENTS)"; do \
 		[[ "$$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups' "$$entitlements" 2>/dev/null | sed -n 's/^ *\(group\.[^ ]*\)$$/\1/p')" == "$(APP_GROUP)" ]] \
 			|| { echo "error: $${entitlements#$(ROOT_DIR)/} must carry exactly the App Group $(APP_GROUP)" >&2; exit 65; }; \
 	done
 	@grep -qF 'appGroup = "$(APP_GROUP)"' "$(ROOT_DIR)/Widgets/Shared/ChatWidgetSnapshot.swift" \
-		|| { echo "error: ChatWidgetStore.appGroup must be $(APP_GROUP), the App Group both targets carry" >&2; exit 65; }
-	@for key in com.fluoxetine.luros.client com.apple.private.security.no-sandbox platform-application com.apple.security.exception.mach-lookup.global-name; do \
-		! /usr/libexec/PlistBuddy -c "Print :$$key" "$(WIDGET_ENTITLEMENTS)" >/dev/null 2>&1 \
-			|| { echo "error: Packaging/LurosWidgets.entitlements carries $$key; the widget extension stays sandboxed and unprivileged" >&2; exit 65; }; \
+		|| { echo "error: ChatWidgetStore.appGroup must match $(APP_GROUP)" >&2; exit 65; }
+	@for entitlements in "$(WIDGET_ENTITLEMENTS)" "$(SHARE_ENTITLEMENTS)"; do \
+		for key in com.fluoxetine.luros.client com.apple.private.security.no-sandbox platform-application com.apple.security.exception.mach-lookup.global-name; do \
+			! /usr/libexec/PlistBuddy -c "Print :$$key" "$$entitlements" >/dev/null 2>&1 \
+				|| { echo "error: $${entitlements#$(ROOT_DIR)/} carries $$key; app extensions must stay sandboxed and unprivileged" >&2; exit 65; }; \
+		done; \
 	done
 	@test -f "$(XPC_SHIM_DIR)/module.modulemap" -a -f "$(XPC_SHIM_DIR)/shim.h" \
 		|| { echo "error: Shared/XPCShim is missing — the XPC_TYPE_* macros are read through the CAppXPC module" >&2; exit 66; }
@@ -415,9 +418,9 @@ check:
 	@# Discipline: keys Xcode cannot see stay `extractionState: manual`, pruned
 	@# by hand with prune-xcstrings.py (Xcode closed, every source root
 	@# passed). `stale` is what Xcode writes during a build and never survives.
-	@"$(STALE_STRINGS_CHECK)" "$(ROOT_DIR)/Luros" "$(ROOT_DIR)/Widgets"
-	@"$(FORMAT_STRINGS_CHECK)" "$(ROOT_DIR)/Luros" "$(ROOT_DIR)/Widgets"
-	@"$(TRANSLATIONS_CHECK)" "$(ROOT_DIR)/Luros" "$(ROOT_DIR)/Widgets"
+	@"$(STALE_STRINGS_CHECK)" "$(ROOT_DIR)/Luros" "$(ROOT_DIR)/Widgets" "$(ROOT_DIR)/ShareExtension"
+	@"$(FORMAT_STRINGS_CHECK)" "$(ROOT_DIR)/Luros" "$(ROOT_DIR)/Widgets" "$(ROOT_DIR)/ShareExtension"
+	@"$(TRANSLATIONS_CHECK)" "$(ROOT_DIR)/Luros" "$(ROOT_DIR)/Widgets" "$(ROOT_DIR)/ShareExtension"
 	@"$(SYMBOL_CHECK)" "$(IOS_DEPLOYMENT_FLOOR)" $(SOURCE_ROOTS)
 	@# An empty variable in a removed path removes from /, the bootstrap's
 	@# root on roothide: every recursive rm checks its variables with :?.
@@ -626,7 +629,8 @@ else
 	@# new string is only there if someone put it there.
 	@"$(CATALOG_KEYS_CHECK)" \
 		"$(ROOT_DIR)/Luros/Resources/Localizable.xcstrings" "$(TARGET_INTERMEDIATES)/Luros.build" \
-		"$(ROOT_DIR)/Widgets/Extension/Resources/Localizable.xcstrings" "$(TARGET_INTERMEDIATES)/LurosWidgets.build"
+		"$(ROOT_DIR)/Widgets/Extension/Resources/Localizable.xcstrings" "$(TARGET_INTERMEDIATES)/LurosWidgets.build" \
+		"$(ROOT_DIR)/ShareExtension/Resources/Localizable.xcstrings" "$(TARGET_INTERMEDIATES)/LurosShare.build"
 endif
 
 # The packaging half of `deb`, without a build: CI and deb-all package one

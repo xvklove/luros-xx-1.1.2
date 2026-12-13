@@ -84,11 +84,38 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-if [ "$SYNC_VENDOR" -eq 1 ]; then
-    python3 -m Scripts.ondevice vendor --sync --force kwwk libwebp libpng swift-collections swift-nio swift-nio-ssl swift-nio-http2 swift-asn1
+# Swift: the Luros toolchain that carries swiftc, found beside the one first on
+# PATH, since the default Command Line Tools toolchain has no Swift.
+if ! command -v swiftc >/dev/null 2>&1; then
+    toolchains="$(dirname "$(command -v clang)")/../../.."
+    for candidate in "$toolchains"/*/usr/bin; do
+        if [ -x "$candidate/swiftc" ]; then
+            PATH="$candidate:$PATH"
+            export PATH
+            break
+        fi
+    done
 fi
 
-set -- python3 -m Scripts.ondevice package --flavor "$FLAVOR" --config "$CONFIG"
+# The device has no python3 of its own: use the local runtime the project
+# carries (`.build/support/local-python`), or one the caller names.
+PYTHON="${LUROS_PYTHON:-}"
+if [ -z "$PYTHON" ]; then
+    if [ -x "$PROJECT_ROOT/.build/support/local-python/python3" ]; then
+        PYTHON="$PROJECT_ROOT/.build/support/local-python/python3"
+        mkdir -p "$PROJECT_ROOT/.build/support/local-python/tmp"
+        TMPDIR="$PROJECT_ROOT/.build/support/local-python/tmp"
+        export TMPDIR
+    else
+        PYTHON="python3"
+    fi
+fi
+
+if [ "$SYNC_VENDOR" -eq 1 ]; then
+    "$PYTHON" -B -m Scripts.ondevice vendor --sync --force kwwk libwebp libpng swift-collections swift-nio swift-nio-ssl swift-nio-http2 swift-asn1
+fi
+
+set -- "$PYTHON" -B -m Scripts.ondevice package --flavor "$FLAVOR" --config "$CONFIG"
 if [ "$SKIP_AGENT" -eq 1 ]; then
     set -- "$@" --skip-agent
 fi

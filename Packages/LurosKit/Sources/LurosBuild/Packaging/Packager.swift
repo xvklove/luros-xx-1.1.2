@@ -281,9 +281,10 @@ public struct Packager: Sendable {
             writer.maintainerScripts[script] = Data(substituted.utf8)
         }
 
-        let destination = inputs.workDirectory
-            .appendingPathComponent("\(project.package.id)_\(project.package.version)_\(layout.architecture).deb")
-            .path
+        guard let name = PackageFileName.distribution(
+            package: project.package.id, version: project.package.version, flavor: inputs.bootstrap.rawValue
+        ) else { throw BuildFailure("Package or Version cannot form a package file name") }
+        let destination = inputs.workDirectory.appendingPathComponent(name).path
         try writer.write(toPath: destination)
         let data = try Data(contentsOf: URL(fileURLWithPath: destination))
         return Output(

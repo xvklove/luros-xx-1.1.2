@@ -46,6 +46,19 @@ public actor AgentSession {
     private var acceptedPending: Set<UUID> = []
     private var lastPendingTimestamp: Int64 = 0
     private var runFailed = false
+    /// Only a failed model reply may schedule recovery, never a tool or a
+    /// durable-write failure. The existing runTask owns every retry and wait.
+    private var networkFailure: ProviderFailure?
+    private var networkRetryWait: Task<Void, Error>?
+    private var networkRetrySuperseded = false
+    static let defaultNetworkRetryDelay: Duration = .seconds(15)
+    static let maximumNetworkRetries = 3
+    private var networkRetryDelay = AgentSession.defaultNetworkRetryDelay
+
+    func setNetworkRetryDelayForTesting(_ delay: Duration) {
+        networkRetryDelay = delay
+    }
+
     private var pendingModelObserver: (@Sendable (PendingModelChoice) async -> Void)?
 
     public func observePendingModel(_ observer: @escaping @Sendable (PendingModelChoice) async -> Void) {
@@ -924,6 +937,13 @@ public actor AgentSession {
             try workspace.resolveForWrite(path).commit(copying: file.descriptor.rawValue, exclusive: true)
             attachments.append(AgentAttachment(path: path, name: String(file.name.prefix(255)), mimeType: file.mimeType))
         }
+        // Fresh reader input supersedes an automatic continuation, including
+        // the gap before its waiter has been installed. A duplicate or a
+        // source delivery returned above must not consume this decision.
+        if sender == nil, reports == nil, runFailed {
+            networkRetrySuperseded = true
+            networkRetryWait?.cancel()
+        }
         let item = PendingMessage(id: id, text: text, attachments: attachments, sender: sender,
                                   source: source, delivery: delivery, modelChoice: modelChoice,
                                   reports: reports == nil ? nil : fresh)
@@ -1011,6 +1031,8 @@ public actor AgentSession {
     /// Do not clear the pause until the old run and its preparation have
     /// finished: either can still publish a pause while unwinding a Stop.
     private func resumePending(after generation: UInt64) async throws {
+        networkRetrySuperseded = true
+        networkRetryWait?.cancel()
         if aborted || runEnding || runFailed {
             await runTask?.value
             await compaction?.value
@@ -1272,6 +1294,7 @@ public actor AgentSession {
             } else {
                 aborted = false
                 runFailed = false
+                prepareNetworkRecovery()
                 openingMessageID = item.id
                 let agent = agent
                 let modelObserver = pendingModelObserver
@@ -1291,6 +1314,7 @@ public actor AgentSession {
                         await self?.recoverPendingHandoff(item.id)
                         await self?.recordRunError(error)
                     }
+                    await self?.resumeAfterNetworkFailure()
                     await self?.runEnded()
                 }
             }
@@ -1576,6 +1600,8 @@ public actor AgentSession {
         aborted = true
         stopGeneration &+= 1
         titleTask?.cancel()
+        networkRetrySuperseded = true
+        networkRetryWait?.cancel()
         // Cancel before the first suspension; neither queue may sneak into
         // the next model step while dropped-message events are written.
         agent.abort()
@@ -1732,6 +1758,10 @@ public actor AgentSession {
             guard case let .assistant(assistant) = message else {
                 break
             }
+            networkFailure = assistant.stopReason == .error ? assistant.providerFailure : nil
+            if assistant.stopReason == .error {
+                runFailed = true
+            }
             output.endMessage(reported: assistant.usage.output)
             await recordOutput(messageEnded: true)
             await record(.messageFinished(text: Self.text(of: assistant.content)))
@@ -1745,7 +1775,6 @@ public actor AgentSession {
                 ))
             }
             if assistant.stopReason == .error {
-                runFailed = true
                 journal.replyFailed(assistant)
                 await record(.error(
                     message: assistant.errorMessage.map(ErrorDescription.localized)
@@ -2039,6 +2068,9 @@ public actor AgentSession {
     }
 
     private func recordRunError(_ error: Error) async {
+        let failure = ProviderFailure.capture(error)
+        networkFailure = !aborted && (NetworkRecovery.isLostConnection(failure) || NetworkRecovery.isFailedHandshake(failure))
+            ? failure : nil
         runFailed = true
         if aborted {
             return
@@ -2048,6 +2080,80 @@ public actor AgentSession {
             message: ErrorDescription.localized(error.localizedDescription),
             reason: FailureReason.of(error, hasRoute: hasRoute),
         ))
+    }
+
+    /// Reset only when reserving an explicit run, before its first suspension.
+    /// A continuation below spends the same three-attempt budget.
+    private func prepareNetworkRecovery() {
+        networkRetrySuperseded = false
+        networkRetryWait?.cancel()
+        networkRetryWait = nil
+        networkFailure = nil
+    }
+
+    private func resumeAfterNetworkFailure() async {
+        defer {
+            networkRetryWait?.cancel()
+            networkRetryWait = nil
+            networkFailure = nil
+        }
+        for attempt in 1 ... Self.maximumNetworkRetries {
+            guard !aborted, !Task.isCancelled, !pendingBlocked, !networkRetrySuperseded,
+                  !historyMutation, compaction == nil, runFailed,
+                  let failure = networkFailure,
+                  NetworkRecovery.isLostConnection(failure) || NetworkRecovery.isFailedHandshake(failure),
+                  let messages = NetworkRecovery.continuationMessages(afterFailureIn: agent.state.messages),
+                  ForkContext.hasCompleteToolResults(messages)
+            else { return }
+            let generation = stopGeneration
+            let delay = networkRetryDelay
+            let wait = Task<Void, Error> { try await Task.sleep(for: delay) }
+            networkRetryWait = wait
+            let milliseconds = delay.components.seconds * 1000
+                + delay.components.attoseconds / 1_000_000_000_000_000
+            journal.retrying(attempt: attempt, delayMs: UInt64(max(0, milliseconds)), reason: failure.message)
+            await record(.reconnecting)
+            do { try await wait.value } catch { return }
+            guard !wait.isCancelled, !Task.isCancelled, !aborted,
+                  generation == stopGeneration, !pendingBlocked, !networkRetrySuperseded,
+                  !historyMutation, compaction == nil else { return }
+            networkRetryWait = nil
+            do {
+                guard try await discardFailedAttempt() else { return }
+            } catch {
+                await pausePending(error: error)
+                return
+            }
+            // Saving a shorter conversation suspends, too. Stop, Rewind or
+            // fresh reader input during that write must not start a request.
+            guard !Task.isCancelled, !aborted, generation == stopGeneration,
+                  !pendingBlocked, !networkRetrySuperseded, !historyMutation,
+                  compaction == nil else { return }
+            networkFailure = nil
+            runFailed = false
+            do {
+                // `continue` reuses the original user message and settled
+                // tool results. Never submit the same prompt a second time.
+                try await agent.continue()
+            } catch {
+                await recordRunError(error)
+            }
+        }
+    }
+
+    /// kwwk will not continue an assistant tail. A failed request with no
+    /// executed inline call comes off the live context, while its events and
+    /// old conversation segment remain available for diagnostics and forks.
+    /// A tool-result tail stays whole: that work already ran.
+    private func discardFailedAttempt() async throws -> Bool {
+        guard let messages = NetworkRecovery.continuationMessages(afterFailureIn: agent.state.messages),
+              ForkContext.hasCompleteToolResults(messages) else { return false }
+        guard messages != agent.state.messages else { return true }
+        try await settlePendingBeforeHistoryChange()
+        agent.state.messages = messages
+        try await startConversationSegment(messages)
+        snapshotStale = true
+        return true
     }
 
     /// Whether the device has a route to the network now, which tells a
@@ -2162,6 +2268,7 @@ public actor AgentSession {
         if snapshotStale {
             takeSnapshot()
         }
+        prepareNetworkRecovery()
         let agent = agent
         return Task { [weak self] in
             // A stop may arrive after this task was scheduled but before
@@ -2175,6 +2282,7 @@ public actor AgentSession {
             } catch {
                 await self?.recordRunError(error)
             }
+            await self?.resumeAfterNetworkFailure()
             await self?.runEnded(carrying: ids)
         }
     }

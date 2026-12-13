@@ -22,7 +22,26 @@ ALL_WORKERS = (
     "luros-log-reader",
 )
 
-INSTALLED_LUROS_APP = Path("/Applications/Luros.app")
+def _resolve_installed_luros_app() -> Path:
+    """The Luros.app this bootstrap installed, whose Assets.car, icon PNGs and
+    prebuilt bundles a build reuses. On roothide the bootstrap's Applications/
+    is not this process's /Applications: the project sits under a `.jbroot-*`
+    directory, and `/var/jb` links to the bootstrap, so look there too."""
+    candidates: list[Path] = []
+    for parent in ROOT.parents:
+        if ".jbroot-" in parent.name:
+            candidates.append(parent / "Applications" / "Luros.app")
+    for base in Path("/private/var/containers/Bundle/Application").glob(".jbroot-*"):
+        candidates.append(base / "Applications" / "Luros.app")
+    candidates.append(Path("/var/jb/Applications/Luros.app"))
+    candidates.append(Path("/Applications/Luros.app"))
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return Path("/Applications/Luros.app")
+
+
+INSTALLED_LUROS_APP = _resolve_installed_luros_app()
 
 
 def _run(cmd: list[str], cwd: Path = ROOT) -> str:
@@ -253,6 +272,11 @@ def _assemble_app_resources(env: BuildEnv, graph: BuildGraph, app_dir: Path) -> 
             src = INSTALLED_LUROS_APP / folder
             if src.is_dir():
                 _safe_copytree(src, app_dir / folder)
+        # The app's extensions (widgets, the share sheet) are Xcode targets this
+        # build does not compile; the installed ones keep them working.
+        plugins = INSTALLED_LUROS_APP / "PlugIns"
+        if plugins.is_dir():
+            _safe_copytree(plugins, app_dir / "PlugIns")
 
     # Ensure every target resource bundle in our graph also exists (updates anything changed locally)
     for spec in graph.topo_order(["Luros"]):
