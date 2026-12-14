@@ -206,13 +206,7 @@ enum DistributionPackages {
     /// the epoch's colon spelled `%3a` as dpkg-name does; nil for fields it
     /// refuses, so no other path is ever made from them.
     static func fileName(package: String, version: String, architecture: String) -> String? {
-        let name = "\(package)_\(version.replacingOccurrences(of: ":", with: "%3a"))_\(architecture).deb"
-        let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.+-~_%")
-        guard !package.isEmpty, !version.isEmpty, !architecture.isEmpty,
-              !name.hasPrefix("."), name.count <= 255,
-              name.dropLast(4).allSatisfy(allowed.contains)
-        else { return nil }
-        return name
+        PackageFileName.legacy(package: package, version: version, architecture: architecture)
     }
 
     /// Every record that reads, in no particular order.

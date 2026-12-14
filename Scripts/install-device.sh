@@ -146,12 +146,14 @@ if [[ $mode == app ]]; then
         ldid -S -Cadhoc "$library"
     done
     packaging="$(cd "$(dirname "$0")/.." && pwd)/Packaging"
-    widget="$staging/Luros.app/PlugIns/LurosWidgets.appex"
-    if [[ -d "$widget" ]]; then
-        rm -rf -- "${widget:?}/_CodeSignature"
-        ldid -S"$packaging/LurosWidgets.entitlements" -Cadhoc \
-            "$widget/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$widget/Info.plist")"
-    fi
+    for extension in LurosWidgets LurosShare; do
+        appex="$staging/Luros.app/PlugIns/$extension.appex"
+        [[ -d "$appex" ]] || { echo "error: missing $extension.appex" >&2; exit 65; }
+        rm -rf -- "${appex:?}/_CodeSignature"
+        rm -f -- "$appex/embedded.mobileprovision"
+        appex_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$appex/Info.plist")"
+        ldid -S"$packaging/$extension.entitlements" -Cadhoc "$appex/$appex_executable"
+    done
     executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$staging/Luros.app/Info.plist")"
     ldid -S"$packaging/Luros.entitlements" -Cadhoc "$staging/Luros.app/$executable"
 fi
