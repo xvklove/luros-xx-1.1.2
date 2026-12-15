@@ -779,6 +779,9 @@ struct NetworkRecoveryTests {
         let declaration = Message.system(SystemMessage())
         let kept = NetworkRecovery.continuationMessages(afterFailureIn: [input, settled, result, failed, declaration])
         #expect(kept == [input, settled, result, declaration])
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input]) == nil)
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input], allowUserTail: true) == [input])
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, settled], allowUserTail: true) == nil)
         #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, failed]) == [input])
         #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, .assistant(Self.message([]))]) == nil)
     }

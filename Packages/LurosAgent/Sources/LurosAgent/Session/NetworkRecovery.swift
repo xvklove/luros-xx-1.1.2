@@ -220,7 +220,7 @@ enum NetworkRecovery {
     /// an assistant tail. Drop only an error reply whose calls never ran.
     /// Cursor can execute inline before a failure: its retained result and
     /// paired assistant must stay, and an unpaired inline call cannot replay.
-    static func continuationMessages(afterFailureIn messages: [Message]) -> [Message]? {
+    static func continuationMessages(afterFailureIn messages: [Message], allowUserTail: Bool = false) -> [Message]? {
         guard let index = messages.lastIndex(where: { $0.role != .system }) else { return nil }
         var kept = messages
         switch kept[index] {
@@ -230,6 +230,8 @@ enum NetworkRecovery {
                 return false
             }) else { return nil }
             kept.remove(at: index)
+        case .user where allowUserTail:
+            break
         case .toolResult:
             break
         default:

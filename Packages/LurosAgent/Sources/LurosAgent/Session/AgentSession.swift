@@ -2069,7 +2069,8 @@ public actor AgentSession {
 
     private func recordRunError(_ error: Error) async {
         let failure = ProviderFailure.capture(error)
-        networkFailure = !aborted && (NetworkRecovery.isLostConnection(failure) || NetworkRecovery.isFailedHandshake(failure))
+        networkFailure = !aborted && (FailureReason.of(failure, hasRoute: hasRoute) == .contextOverflow
+            || NetworkRecovery.isLostConnection(failure) || NetworkRecovery.isFailedHandshake(failure))
             ? failure : nil
         runFailed = true
         if aborted {
@@ -2091,16 +2092,70 @@ public actor AgentSession {
         networkFailure = nil
     }
 
+    private func recoverOverflow() async -> Bool {
+        let generation = stopGeneration
+        let original = agent.state.messages
+        guard let messages = NetworkRecovery.continuationMessages(afterFailureIn: original, allowUserTail: true),
+              ForkContext.hasCompleteToolResults(messages),
+              let user = messages.lastIndex(where: { $0.role == .user }) else { return false }
+        do { try await settlePendingBeforeHistoryChange() } catch {
+            await pausePending(error: error)
+            return false
+        }
+        guard !aborted, !Task.isCancelled, generation == stopGeneration, !pendingBlocked,
+              !networkRetrySuperseded, !historyMutation, agent.state.messages == original else { return false }
+        let tail = messages[user...]
+        agent.state.messages = messages
+        let before = contextUsage.tokens
+        journal.compactionStarted(.automatic, model: agent.state.model, messages: messages.count, usage: contextUsage)
+        let outcome = await runCompaction(agent, sessionID: id)
+        // A failed summary must not force another request with identical input.
+        // Only elide old tool output, never the active turn.
+        if !agent.state.messages.suffix(tail.count).elementsEqual(tail) || contextUsage.tokens >= before {
+            let older = AgentContextCompactor.shakeToolOutputs(Array(messages[..<user]))
+            agent.state.messages = older.messages + Array(tail)
+        }
+        let candidate = agent.state.messages
+        guard candidate.suffix(tail.count).elementsEqual(tail),
+              ForkContext.hasCompleteToolResults(candidate), contextUsage.tokens < before,
+              !aborted, !Task.isCancelled, generation == stopGeneration, !pendingBlocked,
+              !networkRetrySuperseded, !historyMutation else {
+            agent.state.messages = original
+            journal.compactionEnded(.failed("No safe shorter continuation"), usage: contextUsage, nativeSummary: false, stopped: aborted)
+            return false
+        }
+        journal.compactionEnded(outcome, usage: contextUsage, nativeSummary: goesOnFromNativeSummary, stopped: false)
+        snapshotStale = true
+        do { try await startConversationSegment(candidate) } catch {
+            await pausePending(error: error)
+            return false
+        }
+        await recordContextUsage()
+        return !aborted && !Task.isCancelled && generation == stopGeneration && !pendingBlocked
+            && !networkRetrySuperseded && !historyMutation && agent.state.messages == candidate
+    }
+
     private func resumeAfterNetworkFailure() async {
         defer {
             networkRetryWait?.cancel()
             networkRetryWait = nil
             networkFailure = nil
         }
-        for attempt in 1 ... Self.maximumNetworkRetries {
-            guard !aborted, !Task.isCancelled, !pendingBlocked, !networkRetrySuperseded,
-                  !historyMutation, compaction == nil, runFailed,
-                  let failure = networkFailure,
+        var attemptedCompaction = false
+        var attempt = 0
+        while !aborted, !Task.isCancelled, !pendingBlocked, !networkRetrySuperseded,
+              !historyMutation, compaction == nil, runFailed, let failure = networkFailure {
+            if FailureReason.of(failure, hasRoute: hasRoute) == .contextOverflow {
+                guard !attemptedCompaction else { return }
+                attemptedCompaction = true
+                guard await recoverOverflow() else { return }
+                networkFailure = nil
+                runFailed = false
+                do { try await agent.continue() } catch { await recordRunError(error) }
+                continue
+            }
+            attempt += 1
+            guard attempt <= Self.maximumNetworkRetries,
                   NetworkRecovery.isLostConnection(failure) || NetworkRecovery.isFailedHandshake(failure),
                   let messages = NetworkRecovery.continuationMessages(afterFailureIn: agent.state.messages),
                   ForkContext.hasCompleteToolResults(messages)
