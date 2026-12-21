@@ -77,10 +77,22 @@ struct ChatWidgetHeader: View {
                     .font(.rounded(.subheadline))
                     .foregroundStyle(theme.secondaryInk)
                     .lineLimit(1)
-                    .contentTransition(.numericText())
+                    .modifier(NumericTransitionModifier())
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Applies the iOS 16 numeric text transition where available. On iOS 15 the
+/// summary line still renders, just without the animated digit change.
+private struct NumericTransitionModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.contentTransition(.numericText())
+        } else {
+            content
+        }
     }
 }
 
@@ -118,6 +130,18 @@ struct ChatWidgetRows: View {
     }
 }
 
+/// Applies the iOS 16 widget accent where available. On iOS 15 the row still
+/// renders with its own colour; it just is not tinted by the system.
+struct WidgetAccentModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.widgetAccentable()
+        } else {
+            content
+        }
+    }
+}
+
 struct ChatWidgetRow: View {
     let chat: ChatWidgetSnapshot.Chat
     let theme: WidgetTheme
@@ -126,7 +150,7 @@ struct ChatWidgetRow: View {
         HStack(alignment: .firstTextBaseline, spacing: WidgetSpacing.line) {
             StatusDot(color: theme.color(for: chat.status))
                 .alignmentGuide(.firstTextBaseline) { dimensions in dimensions[.bottom] + 1.5 }
-                .widgetAccentable()
+                .modifier(WidgetAccentModifier())
             Text(verbatim: chat.title)
                 .font(.rounded(.subheadline))
                 .lineLimit(1)

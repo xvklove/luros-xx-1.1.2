@@ -38,7 +38,16 @@ struct ChatsProvider: TimelineProvider {
 struct ChatsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    /// iOS 16+ tinted widgets draw in the system tone; iOS 15 home screen
+    /// widgets are always full colour. Kept behind @available so the
+    /// widgetRenderingMode key path is never referenced on iOS 15.
+    @available(iOS 16.0, *)
+    private var effectiveRenderingMode: WidgetRenderingMode {
+        environmentRenderingMode
+    }
+    @available(iOS 16.0, *)
+    @Environment(\.widgetRenderingMode) private var environmentRenderingMode: WidgetRenderingMode
 
     let snapshot: ChatWidgetSnapshot
 
@@ -46,7 +55,13 @@ struct ChatsWidgetView: View {
         // Tinted home screens and lock screen accessories draw the widget in
         // the system's own tone: a hand-picked ink turns into however dark it
         // happens to be, so the content asks the system instead.
-        let theme = WidgetTheme(colorScheme, tinted: renderingMode != .fullColor)
+        let tinted: Bool
+        if #available(iOS 16.0, *) {
+            tinted = effectiveRenderingMode != .fullColor
+        } else {
+            tinted = false
+        }
+        let theme = WidgetTheme(colorScheme, tinted: tinted)
         Group {
             switch family {
             case .systemSmall:
@@ -81,7 +96,7 @@ private struct SmallChatView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .widgetAccentable()
+                .modifier(WidgetAccentModifier())
                 Text(verbatim: chat.title)
                     .font(.rounded(.callout, .semibold))
                     .lineLimit(2)
