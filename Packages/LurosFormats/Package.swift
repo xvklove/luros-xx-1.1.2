@@ -18,7 +18,7 @@ import PackageDescription
 ///   retarget uses its signature and entitlements blobs too.
 let package = Package(
     name: "LurosFormats",
-    platforms: [.iOS(.v16), .macOS(.v13)],
+    platforms: [.iOS(.v15), .macOS(.v13)],
     products: [
         .library(name: "LurosMachO", targets: ["LurosMachO"]),
         .library(name: "LurosDebian", targets: ["LurosDebian"]),

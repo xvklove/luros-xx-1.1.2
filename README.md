@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/1103945342/Luros/releases"><img src="https://img.shields.io/github/v/release/1103945342/Luros?style=flat-square&color=5E28D6&label=Release" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-16.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="iOS and iPadOS 16.0 or later">
+  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="iOS and iPadOS 15.0 or later">
   <img src="https://img.shields.io/badge/Bootstrap-RootHide%20%7C%20Rootless-14B8A6?style=flat-square" alt="RootHide and Rootless">
   <img src="https://img.shields.io/badge/UI-13%20Languages-6366F1?style=flat-square" alt="13 Languages">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square" alt="MIT License"></a>
@@ -28,7 +28,7 @@
   <img src="Documents/screenshots.jpg" alt="Luros" width="100%">
 </p>
 
-Luros is a full-featured on-device IDE for jailbroken iOS and iPadOS 16.0+ (both RootHide and rootless). Write, compile, sign, package, install, inspect logs, symbolicate crashes, and ship iOS tweaks, apps, command-line tools, preference bundles, and Android APKs directly from your device — no Mac, no Xcode, and no Apple ID required.
+Luros is a full-featured on-device IDE for jailbroken iOS and iPadOS 15.0+ (both RootHide and rootless). Write, compile, sign, package, install, inspect logs, symbolicate crashes, and ship iOS tweaks, apps, command-line tools, preference bundles, and Android APKs directly from your device — no Mac, no Xcode, and no Apple ID required.
 
 ---
 
@@ -114,7 +114,7 @@ Download the package matching your jailbreak bootstrap from [Releases](https://g
 | **Rootless** (`/var/jb`) | `iphoneos-arm64` | `com.fluoxetine.luros_<version>_iphoneos-arm64.deb` |
 
 > [!NOTE]
-> **Requirements:** iOS or iPadOS 16.0 or later on an A12 chip or newer. Luros ships as a single self-contained `.deb` — no external installer daemon, terminal, or file browser package is required. Check [Compatibility](Documents/Compatibility.md) for Swift toolchain OS/CPU support.
+> **Requirements:** iOS or iPadOS 15.0 or later. Luros ships as a single self-contained `.deb` — no external installer daemon, terminal, or file browser package is required. The IDE itself works from the A9/A10/A11 chips that iOS 15 supports; building Swift projects additionally needs an A12 or newer chip because of the Swift toolchain's CPU requirements. Check [Compatibility](Documents/Compatibility.md) for the full toolchain OS/CPU support matrix.
 
 <details>
 <summary>Bundled Templates &amp; Agent Extensions (included inside Luros.app)</summary>

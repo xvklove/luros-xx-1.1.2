@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/1103945342/Luros/releases"><img src="https://img.shields.io/github/v/release/1103945342/Luros?style=flat-square&color=5E28D6&label=Release" alt="最新发布"></a>
-  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-16.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="要求 iOS 与 iPadOS 16.0 或更高">
+  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-15.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="要求 iOS 与 iPadOS 15.0 或更高">
   <img src="https://img.shields.io/badge/Bootstrap-RootHide%20%7C%20Rootless-14B8A6?style=flat-square" alt="支持 RootHide 与 Rootless">
   <img src="https://img.shields.io/badge/UI-13%20%E7%A7%8D%E8%AF%AD%E8%A8%80-6366F1?style=flat-square" alt="支持 13 种语言">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=flat-square" alt="MIT 许可证"></a>
@@ -28,7 +28,7 @@
   <img src="Documents/screenshots.jpg" alt="Luros 预览" width="100%">
 </p>
 
-Luros 是一款专为越狱 iOS 与 iPadOS 16.0+（同时支持 RootHide 与 rootless）打造的全功能本机 IDE。从编写代码到编译、签名、打包、安装、实时查看日志、崩溃符号化，以及分发 iOS 插件（Tweak）、App、命令行工具、设置面板乃至 Android APK，全部直接在手机或 iPad 上完成——无需 Mac、无需 Xcode，也无需 Apple ID。
+Luros 是一款专为越狱 iOS 与 iPadOS 15.0+（同时支持 RootHide 与 rootless）打造的全功能本机 IDE。从编写代码到编译、签名、打包、安装、实时查看日志、崩溃符号化，以及分发 iOS 插件（Tweak）、App、命令行工具、设置面板乃至 Android APK，全部直接在手机或 iPad 上完成——无需 Mac、无需 Xcode，也无需 Apple ID。
 
 ---
 
@@ -114,7 +114,7 @@ https://1103945342.github.io/Luros/repo/
 | **Rootless**（`/var/jb`） | `iphoneos-arm64` | `com.fluoxetine.luros_<版本>_iphoneos-arm64.deb` |
 
 > [!NOTE]
-> **系统要求：** iOS 或 iPadOS 16.0 及以上，A12 及更新芯片。Luros 为单包自包含发行版，安装守护进程、终端与文件浏览器均已内置，无需提前安装额外依赖。Swift 工具链支持的系统与芯片范围详见 [兼容性说明](Documents/Compatibility.md)。
+> **系统要求：** iOS 或 iPadOS 15.0 及以上。Luros 为单包自包含发行版，安装守护进程、终端与文件浏览器均已内置，无需提前安装额外依赖。IDE 本身支持 iOS 15 所对应的 A9/A10/A11 芯片；编译 Swift 项目则额外需要 A12 或更新芯片（受 Swift 工具链的 CPU 要求所限）。工具链支持的系统与芯片完整矩阵详见 [兼容性说明](Documents/Compatibility.md)。
 
 <details>
 <summary>内置模板与 Agent 扩展组件（已随 Luros.app 附带）</summary>

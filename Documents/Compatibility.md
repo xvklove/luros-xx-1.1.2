@@ -17,12 +17,15 @@ installed or downloadable one. The existing on-device self-test still checks
 that an installation works; incompatible CPU instructions are rejected before
 starting a compiler.
 
-## CPU Coverage from iOS and iPadOS 16
+## CPU Coverage from iOS and iPadOS 15
 
-The oldest supported **iPhone** CPU is A11. The oldest supported **iPad** CPUs
-are A9/A9X; iPadOS 16 still supports the fifth-generation iPad and the first
-iPad Pro. The following groups therefore cover the entire supported floor,
-including chips that cannot run an unmodified Apple Silicon compiler.
+The oldest supported **iPhone** CPU is A9; iOS 15 still supports the iPhone 6s
+and 7 families. The oldest supported **iPad** CPUs are A9/A9X. On every one of
+these CPUs the IDE itself works — writing, browsing files, managing projects,
+C/C++/Objective-C compilation, packaging and installation. Swift compilation
+needs an A12 or newer chip (see the Swift table below). The following groups
+therefore cover the entire supported floor, including chips that cannot run an
+unmodified Apple Silicon compiler.
 
 | CPU family | Relevant features | Available Apple CLT base component | Swift CPU compatibility |
 |---|---|---|---|

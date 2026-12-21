@@ -1,7 +1,7 @@
 # Luros — Agent Notes
 
 An on-device IDE where an agent writes, builds and installs tweaks, for
-jailbroken iOS 16.0+ — roothide and rootless bootstraps both. **iOS only**: there is no Mac Catalyst build and no
+jailbroken iOS 15.0+ — roothide and rootless bootstraps both. **iOS only**: there is no Mac Catalyst build and no
 macOS product. The app runs as `mobile`; with the privileged backend, the
 bundled `lurosd` LaunchDaemon does the privileged half as root. Without that
 backend, the app still works under its own OS permissions.
@@ -5293,11 +5293,11 @@ fragment. The chat's ListViewKit keeps its own update mechanism.
   restarts — a respring or a reboot; the app's reloads cannot fix it. Seen on
   the iPad vphone, 2026-10-22; the hooks do not restart chronod (they manage
   the daemon only).
-- **The floor.** The extension deploys to 16.0 with the app, because a
+- **The floor.** The extension deploys to 15.0 with the app, because a
   jailbreak install registers it whatever its minimum OS says. The home
-  screen widget runs from 16.0; the Live Activity from 16.2 (`ActivityContent`,
+  screen widget runs from 15.0; the Live Activity from 16.2 (`ActivityContent`,
   as iGhostVT's), with `-weak_framework ActivityKit` on the app and the
-  extension so 16.0 and 16.1 load them; `containerBackground` from 17, the
+  extension so 15.0 through 16.1 load them without an activity; `containerBackground` from 17, the
   view's own padding before. The packager requires exactly this appex in
   `PlugIns/` with the app's versions, strips it, greps it for build paths,
   signs it with `Packaging/LurosWidgets.entitlements` and reads them back;
