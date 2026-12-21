@@ -2,6 +2,37 @@ import LurosCore
 import Darwin
 import Foundation
 
+/// A call deadline that compiles on iOS 15. `Duration` and
+/// `Task.sleep(for:)` need iOS 16, so keep the seconds-based call sites and
+/// store only the nanoseconds `Task.sleep(nanoseconds:)` actually consumes.
+public struct ChannelDeadline: Sendable, Equatable, CustomStringConvertible {
+    public let nanoseconds: UInt64
+
+    private init(nanoseconds: UInt64) {
+        self.nanoseconds = nanoseconds
+    }
+
+    public var description: String {
+        "\(Double(nanoseconds) / 1_000_000_000) seconds"
+    }
+
+    public static func seconds(_ value: Double) -> ChannelDeadline {
+        ChannelDeadline(nanoseconds: UInt64(max(0, value) * 1_000_000_000))
+    }
+
+    public static func milliseconds(_ value: Double) -> ChannelDeadline {
+        ChannelDeadline(nanoseconds: UInt64(max(0, value) * 1_000_000))
+    }
+
+    public static func microseconds(_ value: Double) -> ChannelDeadline {
+        ChannelDeadline(nanoseconds: UInt64(max(0, value) * 1_000))
+    }
+
+    public static func nanoseconds(_ value: UInt64) -> ChannelDeadline {
+        ChannelDeadline(nanoseconds: value)
+    }
+}
+
 /// One frame on a channel: a JSON header, a raw body, and descriptors
 /// passed with SCM_RIGHTS.
 ///
@@ -168,7 +199,7 @@ public final class WorkerChannel: @unchecked Sendable {
         descriptors: [OwnedDescriptor] = [],
         taskID: TaskID? = nil,
         resumed: Bool = false,
-        deadline: Duration? = nil,
+        deadline: ChannelDeadline? = nil,
     ) async throws -> (WireReply, [OwnedDescriptor]) {
         let id: UInt64 = stateLock.withLock {
             defer { nextID += 1 }
@@ -208,7 +239,7 @@ public final class WorkerChannel: @unchecked Sendable {
                     // Reply, cancellation, timeout and close all take the same
                     // continuation. Only the winner resumes it; late replies drop.
                     Task { [weak self] in
-                        try? await Task.sleep(for: deadline)
+                        try? await Task.sleep(nanoseconds: deadline.nanoseconds)
                         guard let self else { return }
                         let late = self.stateLock.withLock { self.pending.removeValue(forKey: id) }
                         late?.resume(throwing: LurosError(
