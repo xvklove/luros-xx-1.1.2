@@ -596,7 +596,7 @@ final class DistributionBuildController: TableController {
         isPreparingPackage = true
         Task { [weak self] in
             guard let self else { return }
-            await DistributionPublishing.share(item, from: self, anchor: anchor)
+            await DistributionPublishing.share(item, from: self, anchor: .barButtonItem(anchor))
             isPreparingPackage = false
         }
     }

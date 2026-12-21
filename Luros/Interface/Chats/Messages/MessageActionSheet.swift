@@ -155,10 +155,14 @@ final class MessageActionSheet: UIViewController {
         if window?.traitCollection.horizontalSizeClass == .compact {
             sheet.modalPresentationStyle = .pageSheet
             if let controller = sheet.sheetPresentationController {
-                controller.detents = [.custom(identifier: .init("content")) { [weak sheet] context in
-                    guard let sheet else { return context.maximumDetentValue }
-                    return min(context.maximumDetentValue, sheet.contentHeight(width: width))
-                }]
+                if #available(iOS 16.0, *) {
+                    controller.detents = [.custom(identifier: .init("content")) { [weak sheet] context in
+                        guard let sheet else { return context.maximumDetentValue }
+                        return min(context.maximumDetentValue, sheet.contentHeight(width: width))
+                    }]
+                } else {
+                    controller.detents = [.medium()]
+                }
                 controller.prefersGrabberVisible = true
                 if #unavailable(iOS 26), LiquidGlassAppearance.isEnabled {
                     controller.preferredCornerRadius = 28

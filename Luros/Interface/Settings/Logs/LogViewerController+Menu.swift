@@ -55,10 +55,14 @@ extension LogViewerController {
             children: categoryActions.isEmpty ? emptyCategories : categoryActions,
         )
 
+        var failureAttributes: UIMenuElement.Attributes = []
+        if #available(iOS 16.0, *) {
+            failureAttributes.insert(.keepsMenuPresented)
+        }
         let onlyFailuresAction = UIAction(
             title: String(localized: "Errors Only"),
             image: UIImage(systemName: "exclamationmark.triangle"),
-            attributes: .keepsMenuPresented,
+            attributes: failureAttributes,
             state: selectedLevels == [.error, .critical] ? .on : .off,
             handler: { [weak self] action in
                 guard let self else { return }

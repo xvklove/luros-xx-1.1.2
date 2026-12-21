@@ -232,9 +232,13 @@ final class ComposerChoiceSheet: UIViewController {
                         if view.window?.traitCollection.horizontalSizeClass == .compact {
                             report.modalPresentationStyle = .pageSheet
                             if let controller = report.sheetPresentationController {
-                                controller.detents = [.custom(identifier: .init("model-test")) { context in
-                                    min(context.maximumDetentValue, Self.height)
-                                }]
+                                if #available(iOS 16.0, *) {
+                                    controller.detents = [.custom(identifier: .init("model-test")) { context in
+                                        min(context.maximumDetentValue, Self.height)
+                                    }]
+                                } else {
+                                    controller.detents = [.large()]
+                                }
                                 controller.prefersGrabberVisible = true
                                 controller.prefersEdgeAttachedInCompactHeight = true
                             }
@@ -295,9 +299,13 @@ final class ComposerChoiceSheet: UIViewController {
         if presenter.viewIfLoaded?.window?.traitCollection.horizontalSizeClass == .compact {
             sheet.modalPresentationStyle = .pageSheet
             if let controller = sheet.sheetPresentationController {
-                controller.detents = [.custom(identifier: .init("choices")) { context in
-                    min(context.maximumDetentValue, height)
-                }]
+                if #available(iOS 16.0, *) {
+                    controller.detents = [.custom(identifier: .init("choices")) { context in
+                        min(context.maximumDetentValue, height)
+                    }]
+                } else {
+                    controller.detents = [.large()]
+                }
                 controller.prefersGrabberVisible = true
                 if #unavailable(iOS 26), LiquidGlassAppearance.isEnabled {
                     controller.preferredCornerRadius = 28

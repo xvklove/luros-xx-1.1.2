@@ -93,7 +93,9 @@ public struct LiquidGlassSwiftUIView<Content: View>: UIViewRepresentable {
 
         init(rootView: Content) {
             let hc = UIHostingController(rootView: rootView)
-            hc.sizingOptions = [.intrinsicContentSize]
+            if #available(iOS 16.0, *) {
+                hc.sizingOptions = [.intrinsicContentSize]
+            }
             self.hostingController = hc
         }
     }

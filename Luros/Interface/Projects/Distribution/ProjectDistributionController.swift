@@ -632,7 +632,7 @@ final class ProjectDistributionController: TableController {
         isPreparingPackage = true
         Task { [weak self] in
             guard let self else { return }
-            await DistributionPublishing.share(apk.item, from: self, anchor: anchor) { [weak self] in
+            await DistributionPublishing.share(apk.item, from: self, anchor: .view(anchor)) { [weak self] in
                 self?.updateRows()
             }
             isPreparingPackage = false
@@ -741,7 +741,7 @@ final class ProjectDistributionController: TableController {
         isPreparingPackage = true
         Task { [weak self] in
             guard let self else { return }
-            await DistributionPublishing.share(package.item, from: self, anchor: anchor) { [weak self] in
+            await DistributionPublishing.share(package.item, from: self, anchor: .view(anchor)) { [weak self] in
                 self?.updateRows()
             }
             isPreparingPackage = false

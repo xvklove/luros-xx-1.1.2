@@ -224,8 +224,11 @@ final class ChatController: UIViewController {
         let useNativeMenu: Bool
         if #available(iOS 26, *) {
             useNativeMenu = true
-        } else {
+        } else if #available(iOS 16, *) {
             useNativeMenu = !LiquidGlassAppearance.isEnabled
+        } else {
+            // The morph menu performs its UIActions through iOS 16 APIs.
+            useNativeMenu = true
         }
         let more: UIBarButtonItem
         if useNativeMenu {

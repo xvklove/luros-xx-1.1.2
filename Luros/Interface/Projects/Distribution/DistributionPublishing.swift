@@ -40,12 +40,20 @@ enum DistributionPublishing {
         }
     }
 
+    /// Where the share sheet points: a bar button item or a view. Both are
+    /// `UIPopoverPresentationControllerSourceItem` on iOS 16; iOS 15 takes
+    /// them through `barButtonItem` or `sourceView`/`sourceRect`.
+    enum Anchor {
+        case barButtonItem(UIBarButtonItem)
+        case view(UIView)
+    }
+
     /// The share sheet with the package, pointing at `anchor`; a share that
     /// completes makes it Shared (`SharedPackages`) and calls `onShared`.
     static func share(
         _ item: Item,
         from presenter: UIViewController,
-        anchor: any UIPopoverPresentationControllerSourceItem,
+        anchor: Anchor,
         onShared: @escaping () -> Void = {},
     ) async {
         do {
@@ -67,7 +75,23 @@ enum DistributionPublishing {
                 }
             }.value
             let sheet = UIActivityViewController(activityItems: [prepared.0], applicationActivities: nil)
-            sheet.popoverPresentationController?.sourceItem = anchor
+            if let popover = sheet.popoverPresentationController {
+                switch anchor {
+                case let .barButtonItem(item):
+                    if #available(iOS 16.0, *) {
+                        popover.sourceItem = item
+                    } else {
+                        popover.barButtonItem = item
+                    }
+                case let .view(view):
+                    if #available(iOS 16.0, *) {
+                        popover.sourceItem = view
+                    } else {
+                        popover.sourceView = view
+                        popover.sourceRect = view.bounds
+                    }
+                }
+            }
             sheet.completionWithItemsHandler = { _, completed, _, _ in
                 if let temporary = prepared.1 { try? FileManager.default.removeItem(at: temporary) }
                 guard completed else { return }
