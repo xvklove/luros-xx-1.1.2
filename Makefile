@@ -119,7 +119,7 @@ IRISIN_SCRATCH      ?= $(call package_scratch,IrisinKit)
 # its own .build by default, or <SWIFTPM_SCRATCH>-<name> when SWIFTPM_SCRATCH
 # is given. Live and network tests stay off unless their variable is set.
 # Runestone is UIKit and has no Mac build, so the harness skips it.
-HARNESS_PACKAGES    := $(filter-out LurosKit Runestone,$(notdir $(patsubst %/Package.swift,%,$(wildcard $(ROOT_DIR)/Packages/*/Package.swift))))
+HARNESS_PACKAGES    := $(filter-out LurosKit Runestone MarkdownView,$(notdir $(patsubst %/Package.swift,%,$(wildcard $(ROOT_DIR)/Packages/*/Package.swift))))
 ifeq ($(origin SWIFTPM_SCRATCH),file)
 package_scratch      = $(ROOT_DIR)/Packages/$(1)/.build
 else

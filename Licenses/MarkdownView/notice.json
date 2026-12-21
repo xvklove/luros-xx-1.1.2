@@ -1,0 +1,6 @@
+{
+  "name": "MarkdownView",
+  "url": "https://github.com/Lakr233/MarkdownView",
+  "version": "4.8.5",
+  "note": "Lakr233/MarkdownView 4.8.5 (3941f1857005d648f452fd1bfbdbe01d37961fd2), vendored from source in Packages/MarkdownView with its iOS deployment floor lowered to 15.0 and its benchmark/catalog executables left out. This is MarkdownView's LICENSE at that commit, which also carries swift-markdown-ui's MIT notice."
+}
