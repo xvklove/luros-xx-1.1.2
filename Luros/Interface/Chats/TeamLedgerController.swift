@@ -30,7 +30,7 @@ final class TeamLedgerController: UIViewController {
     /// How often a page that is on screen asks the host again. The ledger
     /// moves with the children's turns, and this page is read-only: polling
     /// while it is visible is cheaper than a subscription nothing else needs.
-    private static let refreshInterval: Duration = .seconds(5)
+    private static let refreshInterval: TimeSpan = .seconds(5)
 
     init(sessionID: String) {
         self.sessionID = sessionID
@@ -119,7 +119,7 @@ final class TeamLedgerController: UIViewController {
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.load()
-                try? await Task.sleep(for: Self.refreshInterval)
+                try? await Task.sleep(nanoseconds: Self.refreshInterval.nanoseconds)
             }
         }
     }

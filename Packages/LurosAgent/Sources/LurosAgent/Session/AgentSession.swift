@@ -51,11 +51,11 @@ public actor AgentSession {
     private var networkFailure: ProviderFailure?
     private var networkRetryWait: Task<Void, Error>?
     private var networkRetrySuperseded = false
-    static let defaultNetworkRetryDelay: Duration = .seconds(15)
+    static let defaultNetworkRetryDelay: TimeSpan = .seconds(15)
     static let maximumNetworkRetries = 3
     private var networkRetryDelay = AgentSession.defaultNetworkRetryDelay
 
-    func setNetworkRetryDelayForTesting(_ delay: Duration) {
+    func setNetworkRetryDelayForTesting(_ delay: TimeSpan) {
         networkRetryDelay = delay
     }
 
@@ -652,7 +652,7 @@ public actor AgentSession {
     private func readImages(_ images: [ImageContent], vision: ResolvedProvider) async -> String? {
         let cancellation = CancellationHandle()
         let timeout = Task {
-            do { try await Task.sleep(for: .seconds(45)) } catch { return }
+            do { try await Task.sleep(nanoseconds: 45_000_000_000) } catch { return }
             cancellation.cancel()
         }
         defer { timeout.cancel() }
@@ -719,12 +719,12 @@ public actor AgentSession {
         titleTask = Task { [weak self] in
             for attempt in 0 ..< attempts {
                 if attempt > 0 {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { break }
+                    do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { break }
                 }
                 guard !Task.isCancelled else { break }
                 let cancellation = CancellationHandle()
                 let timeout = Task {
-                    do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                    do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch { return }
                     cancellation.cancel()
                 }
                 defer { timeout.cancel() }
@@ -2162,11 +2162,10 @@ public actor AgentSession {
             else { return }
             let generation = stopGeneration
             let delay = networkRetryDelay
-            let wait = Task<Void, Error> { try await Task.sleep(for: delay) }
+            let wait = Task<Void, Error> { try await Task.sleep(nanoseconds: delay.nanoseconds) }
             networkRetryWait = wait
-            let milliseconds = delay.components.seconds * 1000
-                + delay.components.attoseconds / 1_000_000_000_000_000
-            journal.retrying(attempt: attempt, delayMs: UInt64(max(0, milliseconds)), reason: failure.message)
+            let milliseconds = delay.nanoseconds / 1_000_000
+            journal.retrying(attempt: attempt, delayMs: milliseconds, reason: failure.message)
             await record(.reconnecting)
             do { try await wait.value } catch { return }
             guard !wait.isCancelled, !Task.isCancelled, !aborted,

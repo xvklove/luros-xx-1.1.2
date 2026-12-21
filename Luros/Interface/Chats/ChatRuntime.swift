@@ -77,12 +77,16 @@ final class ChatRuntime {
     /// change waits until `saveInterval` after it, so a long history is
     /// written at most once in that time, and a write that took longer
     /// pushes the next one back as far.
-    private var savedAt: [UUID: ContinuousClock.Instant] = [:]
+    private var savedAt: [UUID: TimeInterval] = [:]
     /// Saves waiting for their interval, by conversation.
     private var savesDeferred: [UUID: Task<Void, Never>] = [:]
     /// Called once no conversation is being written (`saveNow`).
     private var savesDrained: [() -> Void] = []
-    private static let saveInterval: Duration = .seconds(3)
+    private static let saveInterval: TimeInterval = 3
+
+    /// Monotonic seconds since boot: the clock the deferred save is timed on.
+    /// `ContinuousClock` is iOS 16, so `systemUptime` stands in.
+    private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
     /// Who waits for a conversation's compaction to end, by conversation.
     private var compactions: [UUID: CheckedContinuation<AgentCompactionResult, Error>] = [:]
     /// Messages whose send has not answered yet. One the reader stops
@@ -1212,7 +1216,7 @@ final class ChatRuntime {
                 } catch is CancellationError { return }
                 catch {
                     // A lost connection does not discard the cursor or stop a remote turn.
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
                 }
             }
         }
@@ -1295,13 +1299,17 @@ final class ChatRuntime {
             }
             return
         }
-        let due = savedAt[id].map { $0 + Self.saveInterval } ?? .now
-        if urgent || due <= .now {
+        let now = Self.uptime
+        let due = savedAt[id].map { $0 + Self.saveInterval } ?? now
+        if urgent || due <= now {
             savesDeferred.removeValue(forKey: id)?.cancel()
             write(id)
         } else if savesDeferred[id] == nil {
             savesDeferred[id] = Task { [weak self] in
-                try? await Task.sleep(until: due)
+                let wait = due - Self.uptime
+                if wait > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                }
                 guard !Task.isCancelled, let self else { return }
                 savesDeferred[id] = nil
                 write(id)
@@ -1361,7 +1369,7 @@ final class ChatRuntime {
     /// Writes what changed while `id` was being written.
     @objc dynamic private func saveEnded(_ id: UUID) {
         saving.remove(id)
-        savedAt[id] = .now
+        savedAt[id] = Self.uptime
         if savesPending.remove(id) != nil {
             persist(id, urgent: savesUrgent.remove(id) != nil)
         }
