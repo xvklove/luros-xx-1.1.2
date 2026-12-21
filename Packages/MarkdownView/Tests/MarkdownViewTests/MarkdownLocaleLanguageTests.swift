@@ -126,7 +126,7 @@ struct MarkdownLocaleLanguageTests {
         ],
     )
     func `A locale is folded by its language, script and region`(identifier: String, expected: String) {
-        #expect(MarkdownContentLocale.normalizedLanguage(Locale(identifier: identifier).language) == expected)
+        #expect(MarkdownContentLocale.normalizedLanguage(Locale(identifier: identifier)) == expected)
     }
 
     @MainActor

@@ -146,7 +146,7 @@ enum MarkdownContentLocale {
         if let cached = cjkLanguageByLocale[key] {
             return cached
         }
-        let language = normalizedLanguage(locale.language)
+        let language = normalizedLanguage(locale)
         cjkLanguageByLocale[key] = language
         return language
     }
@@ -154,7 +154,7 @@ enum MarkdownContentLocale {
     private static var cjkLanguageByLocale: [String: String] = [:]
 
     /// One spelling per way of drawing Han text, read from the locale's
-    /// language, script and region rather than from its identifier string.
+    /// language, script and region.
     ///
     /// The locale arrives as `zh_CN`, `zh-Hans-CN`, `zh_SG` or plain `zh`, and
     /// every one of those draws Simplified Chinese exactly as `zh-Hans` does —
@@ -171,27 +171,62 @@ enum MarkdownContentLocale {
     ///
     /// Any language that is not Chinese, Japanese or Korean falls back to
     /// Simplified Chinese, as it always has.
-    static func normalizedLanguage(_ language: Locale.Language) -> String {
-        switch language.languageCode {
-        case .japanese?:
+    ///
+    /// `Locale.Language` and its subtag accessors need iOS 16, so the subtags
+    /// are read from the identifier instead.
+    static func normalizedLanguage(_ locale: Locale) -> String {
+        normalizedLanguage(identifier: locale.identifier)
+    }
+
+    /// ``normalizedLanguage(_:)`` for a locale identifier.
+    static func normalizedLanguage(identifier: String) -> String {
+        let base = identifier.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+            .first.map(String.init) ?? identifier
+        let parts = base.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+        guard let language = parts.first?.lowercased() else { return "zh-Hans" }
+        switch language {
+        case "ja":
             return "ja"
-        case .korean?:
+        case "ko":
             return "ko"
-        case .chinese?:
+        case "zh":
             break
         default:
             return "zh-Hans"
         }
 
-        let script = language.script
-            ?? Locale.Language(identifier: language.maximalIdentifier).script
-        guard script == .hanTraditional else {
+        var script: String?
+        var region: String?
+        for part in parts.dropFirst() {
+            if script == nil, region == nil, part.count == 4, part.allSatisfy(\.isLetter) {
+                script = part.prefix(1).uppercased() + part.dropFirst().lowercased()
+            } else if region == nil, part.count == 2, part.allSatisfy(\.isLetter) {
+                region = part.uppercased()
+            } else if region == nil, part.count == 3, part.allSatisfy(\.isNumber) {
+                region = part
+            }
+        }
+
+        let resolvedScript = script ?? inferredHanScript(forRegion: region)
+        guard resolvedScript == "Hant" else {
             return "zh-Hans"
         }
-        guard let region = language.region, region != .taiwan else {
+        guard let region, region != "TW" else {
             return "zh-Hant"
         }
-        return "zh-Hant-\(region.identifier)"
+        return "zh-Hant-\(region)"
+    }
+
+    /// The script ICU infers for a Han locale that names only a region:
+    /// Taiwan, Hong Kong and Macau draw Traditional Chinese, the rest
+    /// Simplified.
+    private static func inferredHanScript(forRegion region: String?) -> String {
+        switch region {
+        case "TW", "HK", "MO":
+            return "Hant"
+        default:
+            return "Hans"
+        }
     }
 
     private static func characterRanges(in string: String) -> [NSRange] {

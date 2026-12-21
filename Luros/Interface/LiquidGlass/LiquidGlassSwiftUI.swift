@@ -70,6 +70,7 @@ public struct LiquidGlassSwiftUIView<Content: View>: UIViewRepresentable {
         context.coordinator.hostingController.rootView = content()
     }
 
+    @available(iOS 16.0, *)
     public func sizeThatFits(
         _ proposal: ProposedViewSize,
         uiView: LiquidGlassView,
