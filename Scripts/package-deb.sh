@@ -104,7 +104,7 @@ done
 [[ "$version" =~ ^[0-9A-Za-z.+:~_-]+$ ]] || { echo "error: invalid version '$version'" >&2; exit 64; }
 [[ "$install_prefix" =~ ^(/[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]] || { echo "error: invalid install prefix '$install_prefix'" >&2; exit 64; }
 case "$flavor:$architecture:$install_prefix" in
-rootless:iphoneos-arm64:/var/jb | roothide:iphoneos-arm64e:) ;;
+rootless:iphoneos-arm64:/var/jb | roothide:iphoneos-arm64e: | rootful:iphoneos-arm:) ;;
 *) echo "error: flavor, architecture and install prefix name different bootstrap layouts" >&2; exit 64 ;;
 esac
 # Roothide's launchctl strips /rootfs off a launchd path to reach the system;
@@ -593,7 +593,7 @@ sed \
 # What dpkg will run is the substituted copy, so that is the one checked: it
 # has to parse, and no packager placeholder may be left in anything shipped.
 for script in postinst prerm postrm; do
-    sed -e "s|@PREFIX@|$install_prefix|g" "$packaging_root/DEBIAN/$script" >"$debian/$script"
+    sed -e "s|@PREFIX@|$install_prefix|g" -e "s|@FLAVOR@|$flavor|g" "$packaging_root/DEBIAN/$script" >"$debian/$script"
     sh -n "$debian/$script"
 done
 chmod 0644 "$debian/control"

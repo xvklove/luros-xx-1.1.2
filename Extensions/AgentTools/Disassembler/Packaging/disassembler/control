@@ -9,6 +9,6 @@ Maintainer: 1103945342 <1103945342@users.noreply.github.com>
 Author: 1103945342 <1103945342@users.noreply.github.com>
 Section: Development
 Priority: optional
-Depends: firmware (>= 16.0)
+Depends: firmware (>= 15.0)
 Enhances: com.fluoxetine.luros
 Installed-Size: @INSTALLED_SIZE@

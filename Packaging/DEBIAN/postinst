@@ -46,7 +46,7 @@ done
 app="@PREFIX@/Applications/Luros.app"
 if [ -x "$app/Vendor/bin/icli" ]; then
     register_app="$app"
-    if [ -z "@PREFIX@" ]; then
+    if [ "@FLAVOR@" = "roothide" ]; then
         jbroot="$("$app/Vendor/bin/icli" env 2>/dev/null | sed -n 's/.*"jbroot" : "\([^"]*\)".*/\1/p' | tr -d '\\')"
         if [ -n "$jbroot" ]; then
             case "$jbroot" in

@@ -31,8 +31,10 @@ PROJECT_OBJECT_VERSION := 77
 # Which jailbreak layout the .deb is built for. roothide relocates the package
 # into the jbroot it picked this boot, so its paths ship unprefixed; a rootless
 # bootstrap lives at a fixed /var/jb that every path in the package has to
-# name. The binaries are identical — only the layout and the architecture
-# label differ.
+# name; a rootful bootstrap (palera1n rootful) installs at the real root, so
+# its paths are unprefixed like roothide's, under the old iphoneos-arm label.
+# The binaries are identical — only the layout and the architecture label
+# differ.
 FLAVOR              ?= roothide
 ifeq ($(FLAVOR),roothide)
 PACKAGE_PREFIX      :=
@@ -40,8 +42,11 @@ PACKAGE_ARCHITECTURE := iphoneos-arm64e
 else ifeq ($(FLAVOR),rootless)
 PACKAGE_PREFIX      := /var/jb
 PACKAGE_ARCHITECTURE := iphoneos-arm64
+else ifeq ($(FLAVOR),rootful)
+PACKAGE_PREFIX      :=
+PACKAGE_ARCHITECTURE := iphoneos-arm
 else
-$(error FLAVOR must be roothide or rootless, got '$(FLAVOR)')
+$(error FLAVOR must be roothide, rootless or rootful, got '$(FLAVOR)')
 endif
 
 CONFIG_DIR          := $(ROOT_DIR)/Configuration
@@ -198,7 +203,7 @@ endif
 
 shell_word = '$(subst ','\'',$(1))'
 
-.PHONY: checklist sdk-tier all help print-version print-build-number print-deb-path set-version check format harness build _package deb fast deb-roothide deb-rootless deb-all deb-extensions deb-agent-tools template-archive install vphone install-app vphone-app device-status device-install device-test device-run old-runtime clean
+.PHONY: checklist sdk-tier all help print-version print-build-number print-deb-path set-version check format harness build _package deb fast deb-roothide deb-rootless deb-rootful deb-all deb-extensions deb-agent-tools template-archive install vphone install-app vphone-app device-status device-install device-test device-run old-runtime clean
 
 all: deb
 
@@ -210,7 +215,8 @@ help:
 	@echo "  deb           Build, ad-hoc sign and package the .deb (FLAVOR=$(FLAVOR))"
 	@echo "  deb-roothide  Package for roothide (unprefixed, iphoneos-arm64e)"
 	@echo "  deb-rootless  Package for a rootless bootstrap (/var/jb, iphoneos-arm64)"
-	@echo "  deb-all       Both packages from one build, then every extension package"
+	@echo "  deb-rootful   Package for a rootful bootstrap (/ at the real root, iphoneos-arm)"
+	@echo "  deb-all       All three packages from one build, then every extension package"
 	@echo "  fast          Build the app per file and put it on the vphone (make vphone-app INCREMENTAL=1): the local loop"
 	@echo "  deb-extensions  The four development extensions, roothide and rootless"
 	@echo "  deb-agent-tools The agent tool extensions and the assembler's source archive"
@@ -678,7 +684,10 @@ deb-roothide:
 deb-rootless:
 	@$(MAKE) --no-print-directory FLAVOR=rootless deb
 
-# Both layouts share the build; only the packaging step differs. Then every
+deb-rootful:
+	@$(MAKE) --no-print-directory FLAVOR=rootful deb
+
+# All three layouts share the build; only the packaging step differs. Then every
 # extension package, each with its own id and version, into the same folder.
 # The two agent tool packages are built first: the IDE's own package carries
 # both tools inside the app, so they have to exist before it is packaged.
@@ -686,6 +695,7 @@ deb-all: build
 	@$(MAKE) --no-print-directory deb-agent-tools
 	@$(MAKE) --no-print-directory _package FLAVOR=roothide BUILD_NUMBER="$(BUILD_NUMBER)"
 	@$(MAKE) --no-print-directory _package FLAVOR=rootless BUILD_NUMBER="$(BUILD_NUMBER)"
+	@$(MAKE) --no-print-directory _package FLAVOR=rootful BUILD_NUMBER="$(BUILD_NUMBER)"
 	@$(MAKE) --no-print-directory deb-extensions template-archive
 
 # The four development extensions, roothide and rootless: data only, each

@@ -16,7 +16,7 @@ repository_root="$(cd -- "$extension_root/../../.." && pwd -P)"
 output_directory="${1:-$extension_root/build/Packages}"
 scratch_path="${SCRATCH_PATH:-/private/tmp/luros-agent-tools-spm}"
 configuration="${CONFIGURATION:-Release}"
-deployment_target=16.0
+deployment_target=15.0
 
 for required in dpkg-deb ldid; do
     command -v "$required" >/dev/null || {
@@ -60,7 +60,7 @@ binaries="$(swift build "${swift_args[@]}" --show-bin-path)"
 mkdir -p "$output_directory"
 rm -f "$output_directory"/com.fluoxetine.luros.agent-tools.*_source.tar.xz
 
-for flavor in roothide rootless; do
+for flavor in roothide rootless rootful; do
     for tool in disassembler assembler; do
         CONFIGURATION="$configuration" CHECKOUTS="$scratch_path/checkouts" \
             "$extension_root/Scripts/package-agent-tool.sh" "$tool" "$binaries/luros-$tool" "$flavor" "$output_directory"
