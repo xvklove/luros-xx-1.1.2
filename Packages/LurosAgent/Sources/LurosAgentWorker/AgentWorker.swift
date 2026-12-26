@@ -618,7 +618,7 @@ actor WorkerState {
     /// How long a stopped run has to end. A tool call no longer holds it
     /// (`ToolRunner.run`); this is for what is left, a model request or a
     /// compaction that does not answer its cancellation.
-    static let stopPatience: Duration = .seconds(20)
+    static let stopPatience: TimeSpan = .seconds(20)
 
     /// Stops the run. One that has not ended `stopPatience` later would
     /// leave the conversation working with Stop spent and every later
@@ -629,7 +629,7 @@ actor WorkerState {
         guard let session else { return }
         let stopped = await session.abort()
         Task { [weak self] in
-            try? await Task.sleep(for: Self.stopPatience)
+            try? await Task.sleep(nanoseconds: Self.stopPatience.nanoseconds)
             if !stopped.hasEnded {
                 await self?.endUnstopped()
             }

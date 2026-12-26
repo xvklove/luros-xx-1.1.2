@@ -10,7 +10,7 @@ final class WorkerProcess: @unchecked Sendable {
     /// How long a worker has to answer. A worker runs a turn to completion on
     /// its own clock, so the bound is generous: it is here to name the layer
     /// that stopped answering, not to cut a slow turn short.
-    static let defaultDeadline: Duration = .seconds(300)
+    static let defaultDeadline: ChannelDeadline = .seconds(300)
 
     let role: WorkerRole
     let key: String?
@@ -45,7 +45,7 @@ final class WorkerProcess: @unchecked Sendable {
         descriptors: [OwnedDescriptor],
         taskID: TaskID? = nil,
         resumed: Bool = false,
-        deadline: Duration? = WorkerProcess.defaultDeadline,
+        deadline: ChannelDeadline? = WorkerProcess.defaultDeadline,
     ) async throws -> (WireReply, [OwnedDescriptor]) {
         lock.withLock { inFlight += 1 }
         defer { lock.withLock { inFlight -= 1; idleSince = Date() } }

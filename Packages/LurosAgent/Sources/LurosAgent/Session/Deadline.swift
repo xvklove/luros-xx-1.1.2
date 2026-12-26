@@ -1,4 +1,5 @@
 import Foundation
+import LurosProtocol
 
 /// An operation given so long and no longer.
 enum Deadline {
@@ -9,7 +10,7 @@ enum Deadline {
     /// operation is cancelled then and no longer waited for, so one that
     /// does not answer its cancellation cannot hold the caller either.
     static func within<T: Sendable>(
-        _ limit: Duration,
+        _ limit: TimeSpan,
         _ operation: @escaping @Sendable () async throws -> T,
     ) async throws -> T {
         let race = Race<T>()
@@ -24,7 +25,7 @@ enum Deadline {
                         }
                     },
                     Task {
-                        guard await (try? Task.sleep(for: limit)) != nil else { return }
+                        guard await (try? Task.sleep(nanoseconds: limit.nanoseconds)) != nil else { return }
                         race.finish(.failure(Exceeded()))
                     },
                 ])

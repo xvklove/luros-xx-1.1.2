@@ -1269,6 +1269,12 @@ def command_shell(target, arguments):
     return target.interactive(root=arguments.root)
 
 
+def app_package_globs(arch):
+    flavor = 'roothide' if arch.endswith('e') else 'rootless'
+    name_arch = 'arm64e' if flavor == 'roothide' else 'arm64'
+    return (f'{BUNDLE_ID}-*-{flavor}-{name_arch}.deb', f'{BUNDLE_ID}_*_{arch}.deb')
+
+
 def command_install(target, arguments):
     facts = target.gather()
     arch = facts['arch'] or 'iphoneos-arm64e'
@@ -1276,7 +1282,8 @@ def command_install(target, arguments):
     if arguments.all:
         arguments.extensions = arguments.agent_tools = True
     if not arguments.debs or arguments.app:
-        apps = sorted(PACKAGES.glob(f'{BUNDLE_ID}_*_{arch}.deb'), key=lambda path: path.stat().st_mtime)
+        apps = sorted((path for pattern in app_package_globs(arch) for path in PACKAGES.glob(pattern)),
+                      key=lambda path: path.stat().st_mtime)
         if not apps:
             raise HarnessError(f'no {BUNDLE_ID}_*_{arch}.deb in build/Packages/: run `make deb-{"roothide" if arch.endswith("e") else "rootless"}` first')
         chosen.insert(0, apps[-1])
@@ -1287,7 +1294,7 @@ def command_install(target, arguments):
     if not chosen:
         raise HarnessError('nothing to install')
     chosen = list(dict.fromkeys(chosen))
-    app = [deb for deb in chosen if deb.name.startswith(f'{BUNDLE_ID}_')]
+    app = [deb for deb in chosen if deb.name.startswith((f'{BUNDLE_ID}_', f'{BUNDLE_ID}-'))]
     others = []
     for deb in chosen:
         if deb in app:

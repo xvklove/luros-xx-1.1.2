@@ -17,7 +17,7 @@ enum AgentModelTester {
             await withCheckedContinuation { continuation in
                 report.attach(continuation)
                 let deadline = Task {
-                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                    do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
                     report.finish(failure: "The model test timed out during \(report.phaseName) after 60 seconds.")
                 }
                 let operation = Task {

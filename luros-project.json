@@ -5,7 +5,7 @@
   "external": {
     "arguments": [
       "--flavor",
-      "dev"
+      "release"
     ],
     "interpreter": "sh",
     "script": "Scripts/build-on-device.sh"

@@ -517,7 +517,7 @@ final class ProjectDistributionController: TableController {
         showsChecking = false
         updateRows()
         loadingDelay = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(500)) }
+            do { try await Task.sleep(nanoseconds: 500_000_000) }
             catch { return }
             guard let self, !Task.isCancelled, checking else { return }
             showsChecking = true
@@ -632,7 +632,7 @@ final class ProjectDistributionController: TableController {
         isPreparingPackage = true
         Task { [weak self] in
             guard let self else { return }
-            await DistributionPublishing.share(apk.item, from: self, anchor: anchor) { [weak self] in
+            await DistributionPublishing.share(apk.item, from: self, anchor: .view(anchor)) { [weak self] in
                 self?.updateRows()
             }
             isPreparingPackage = false
@@ -741,7 +741,7 @@ final class ProjectDistributionController: TableController {
         isPreparingPackage = true
         Task { [weak self] in
             guard let self else { return }
-            await DistributionPublishing.share(package.item, from: self, anchor: anchor) { [weak self] in
+            await DistributionPublishing.share(package.item, from: self, anchor: .view(anchor)) { [weak self] in
                 self?.updateRows()
             }
             isPreparingPackage = false

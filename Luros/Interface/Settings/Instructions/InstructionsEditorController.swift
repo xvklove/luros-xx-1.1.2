@@ -59,7 +59,9 @@ final class InstructionsEditorController: TableController, UITextViewDelegate {
         title = isProject ? String(localized: "Project Instructions") : String(localized: "Custom Instructions")
         navigationItem.rightBarButtonItem = saveItem
         tableView.keyboardDismissMode = .interactive
-        tableView.selfSizingInvalidation = .enabledIncludingConstraints
+        if #available(iOS 16.0, *) {
+            tableView.selfSizingInvalidation = .enabledIncludingConstraints
+        }
         textView.accessibilityLabel = title
         textView.font = .preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true

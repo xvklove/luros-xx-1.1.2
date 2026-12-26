@@ -422,4 +422,380 @@ struct NetworkRecoveryTests {
         #expect(events.last == .finished(reason: .completed))
         await session.close()
     }
+
+    // MARK: - Recovery after the provider's request retries end
+
+    @Test
+    func `session recovery defaults to fifteen seconds and three continuations`() {
+        #expect(AgentSession.defaultNetworkRetryDelay == .seconds(15))
+        #expect(AgentSession.maximumNetworkRetries == 3)
+    }
+
+    /// Each handshake gets the existing two request-level retries first.
+    /// This exercises the session continuation even in an English locale,
+    /// where kwwk already recognizes the system's connection-lost sentence.
+    private static func exhaustedHandshake() -> [FauxResponseStep] {
+        Array(repeating: fauxFailure(NSURLErrorSecureConnectionFailed), count: 3)
+    }
+
+    private static func hasScheduledContinuation(_ events: [AgentSessionEvent]) -> Bool {
+        guard let failed = events.firstIndex(where: isError) else { return false }
+        return events.dropFirst(failed + 1).contains(.reconnecting)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `an exhausted request continues the original input and removes only its failed reply`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses(Self.exhaustedHandshake() + [
+            .factory { context, _, _, _ in
+                #expect(context.messages.count(where: { $0.role == .user }) == 1)
+                #expect(!context.messages.contains { message in
+                    if case let .assistant(reply) = message { return reply.stopReason == .error }
+                    return false
+                })
+                return fauxAssistantMessage("Recovered.")
+            },
+        ])
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(20))
+        let events = try await Self.events(of: session, prompt: "Hi")
+        #expect(faux.state.callCount == 4)
+        #expect(events.contains(.messageFinished(text: "Recovered.")))
+        #expect(events.last == .finished(reason: .completed))
+        #expect(events.count(where: { if case .userMessage = $0 { true } else { false } }) == 1)
+        #expect(events.count(where: { if case .finished = $0 { true } else { false } }) == 1)
+        let transcript = try await session.log.readTranscript()
+        #expect(transcript.count(where: { $0.role == .user }) == 1)
+        #expect(!transcript.contains { message in
+            if case let .assistant(reply) = message { return reply.stopReason == .error }
+            return false
+        })
+        #expect(try await session.log.readConversation() == transcript, "a shorter history starts a segment")
+        #expect(events.contains(where: Self.isError), "diagnostic events still keep the failed request")
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `three exhausted continuations end the turn and the next explicit run has a fresh budget`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses((0 ... AgentSession.maximumNetworkRetries).flatMap { _ in Self.exhaustedHandshake() })
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(20))
+        let events = try await Self.events(of: session, prompt: "Hi")
+        #expect(faux.state.callCount == 12, "initial request and three continuations, each tried three times")
+        #expect(events.last == .finished(reason: .failed))
+        let boundary = try await session.replayBoundary()
+        faux.setResponses(Self.exhaustedHandshake() + [.message(fauxAssistantMessage("Fresh budget."))])
+        let stream = try await session.events(afterSeq: boundary)
+        try await session.prompt("Try again")
+        var next: [AgentSessionEvent] = []
+        for await record in stream {
+            next.append(record.event)
+            if case .finished = record.event { break }
+        }
+        await session.waitForIdle()
+        #expect(next.contains(.messageFinished(text: "Fresh budget.")))
+        #expect(next.last == .finished(reason: .completed))
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func `Stop and close during the continuation wait start no further request`(closing: Bool) async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses(Self.exhaustedHandshake() + [.message(fauxAssistantMessage("Must not run."))])
+        let session = try await Self.session(home, faux)
+        let recorded = try await StopTests.Recorded(session)
+        try await session.prompt("Hi")
+        #expect(await recorded.wait(until: Self.hasScheduledContinuation))
+        let started = Date()
+        if closing { await session.close() } else {
+            await session.abort()
+            await session.waitForIdle()
+        }
+        #expect(Date().timeIntervalSince(started) < 3, "the fifteen-second waiter is cancelled")
+        #expect(faux.state.callCount == 3)
+        if !closing { await session.close() }
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func `fresh reader input supersedes recovery even before its wait is registered`(atFailure: Bool) async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses(Self.exhaustedHandshake() + [
+            .factory { context, _, _, _ in
+                #expect(context.messages.count(where: { $0.role == .user }) == 2, "this is the manual run")
+                return fauxAssistantMessage("Manual run.")
+            },
+        ])
+        let session = try await Self.session(home, faux)
+        let recorded = try await StopTests.Recorded(session)
+        let beforeWait = PendingResumeBarrier()
+        let agent = await session.agent
+        let unsubscribe = agent.subscribe { event, _ in
+            guard atFailure, case let .messageEnd(.assistant(reply)) = event, reply.stopReason == .error else { return }
+            await beforeWait.enter()
+        }
+        defer {
+            unsubscribe()
+            Task { await beforeWait.release() }
+        }
+        try await session.prompt("Hi")
+        #expect(await recorded.wait { events in
+            atFailure ? events.contains(where: Self.isError) : Self.hasScheduledContinuation(events)
+        })
+        if atFailure {
+            // Hold kwwk's final event after the session recorded the error,
+            // before the run can register a continuation wait. The reader
+            // send owns the supersede flag before releasing that boundary.
+            await beforeWait.waitUntilEntered()
+            let send = Task { try await session.prompt("Continue manually") }
+            #expect(await recorded.wait { events in
+                events.contains { event in
+                    if case let .pendingQueue(messages, _) = event {
+                        return messages.contains { $0.text == "Continue manually" }
+                    }
+                    return false
+                }
+            })
+            await beforeWait.release()
+            try await send.value
+        } else {
+            try await session.prompt("Continue manually")
+        }
+        await session.waitForIdle()
+        #expect(faux.state.callCount == 4)
+        let transcript = try await session.log.readTranscript()
+        #expect(transcript.count(where: { $0.role == .user }) == 2)
+        #expect(transcript.contains { message in
+            if case let .assistant(reply) = message { return reply.content == [fauxText("Manual run.")] }
+            return false
+        })
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `a duplicate prompt does not supersede recovery or duplicate the model input`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses(Self.exhaustedHandshake() + [.message(fauxAssistantMessage("Recovered."))])
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(200))
+        let recorded = try await StopTests.Recorded(session)
+        let id = UUID()
+        try await session.prompt("Hi", messageID: id)
+        #expect(await recorded.wait(until: Self.hasScheduledContinuation))
+        try await session.prompt("Hi", messageID: id)
+        await session.waitForIdle()
+        #expect(faux.state.callCount == 4)
+        let transcript = try await session.log.readTranscript()
+        #expect(transcript.count(where: { $0.role == .user }) == 1)
+        #expect(transcript.last?.role == .assistant)
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `manual queue resume supersedes recovery and dispatches the waiting source message`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses(Self.exhaustedHandshake() + [
+            .factory { context, _, _, _ in
+                #expect(context.messages.count(where: { $0.role == .user }) == 2)
+                return fauxAssistantMessage("Queued run.")
+            },
+        ])
+        let session = try await Self.session(home, faux)
+        let recorded = try await StopTests.Recorded(session)
+        try await session.prompt("Hi")
+        #expect(await recorded.wait(until: Self.hasScheduledContinuation))
+        try await session.prompt("Next", from: ConversationSender(sessionID: "source-test"))
+        try await session.manageQueue(.init(sessionID: session.id, action: .resume))
+        await session.waitForIdle()
+        #expect(faux.state.callCount == 4)
+        let transcript = try await session.log.readTranscript()
+        #expect(transcript.count(where: { $0.role == .user }) == 2)
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `a write already executed before a failed request is not executed again`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses([
+            .message(fauxAssistantMessage(blocks: [
+                fauxToolCall(name: "file_create", arguments: [
+                    "reason": "Create it once", "path": "once.txt", "content": "Created once.\n",
+                ], id: "once"),
+            ], stopReason: .toolUse)),
+        ] + Self.exhaustedHandshake() + [
+            .factory { context, _, _, _ in
+                #expect(context.messages.count(where: { message in
+                    if case let .toolResult(result) = message { return result.toolCallId == "once" && !result.isError }
+                    return false
+                }) == 1)
+                #expect(context.messages.count(where: { $0.role == .user }) == 1)
+                return fauxAssistantMessage("Created.")
+            },
+        ])
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(20))
+        let events = try await Self.events(of: session, prompt: "Create the file once")
+        #expect(events.count(where: Self.isCall) == 1)
+        #expect(try home.read("once.txt") == "Created once.\n")
+        #expect(events.contains(.messageFinished(text: "Created.")))
+        #expect(events.last == .finished(reason: .completed))
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `a persistence failure while removing the failed tail prevents another request`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses(Self.exhaustedHandshake() + [.message(fauxAssistantMessage("Must not run."))])
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(20))
+        let transcript = session.log.directory.appendingPathComponent("transcript.json")
+        // The request's error is already committed before this subscriber
+        // runs. Turn the legacy transcript destination into an I/O failure.
+        let agent = await session.agent
+        let unsubscribe = agent.subscribe { event, _ in
+            guard case let .messageEnd(.assistant(reply)) = event, reply.stopReason == .error else { return }
+            try? FileManager.default.createDirectory(at: transcript, withIntermediateDirectories: false)
+        }
+        defer { unsubscribe() }
+        let events = try await Self.events(of: session, prompt: "Hi")
+        #expect(faux.state.callCount == 3)
+        #expect(events.last == .finished(reason: .failed))
+        await session.close()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `a non-network creation failure is not continued`() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses([
+            .factory { _, _, _, _ in throw CocoaError(.fileNoSuchFile) },
+            .message(fauxAssistantMessage("Must not run.")),
+        ])
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(20))
+        let events = try await Self.events(of: session, prompt: "Hi")
+        #expect(faux.state.callCount == 1)
+        #expect(!events.contains(.reconnecting))
+        #expect(events.last == .finished(reason: .failed))
+        await session.close()
+    }
+
+    // MARK: - A localized error with no structured failure
+
+    @Test(arguments: [
+        NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
+        NSURLErrorCannotConnectToHost, NSURLErrorTimedOut,
+    ])
+    func `a bare localized connectivity sentence is recognized`(code: Int) {
+        let text = NSError(domain: NSURLErrorDomain, code: code).localizedDescription
+        let generic = NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown).localizedDescription
+        guard text != generic else { return } // A generic Foundation message is no evidence.
+        let failure = ProviderFailure(message: text)
+        #expect(NetworkRecovery.namesLostConnection(failure))
+        #expect(NetworkRecovery.isLostConnection(failure))
+    }
+
+    @Test
+    func `structured failures and a provider refusal outrank localized connection prose`() {
+        let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost).localizedDescription
+        let certificate = NSError(domain: NSURLErrorDomain, code: NSURLErrorServerCertificateUntrusted).localizedDescription
+        #expect(!NetworkRecovery.namesLostConnection(ProviderFailure(message: certificate)))
+        for failure in [
+            ProviderFailure(message: lost, shouldRetry: false),
+            ProviderFailure(message: lost, httpStatus: 401),
+            ProviderFailure(message: lost, providerCode: "insufficient_quota"),
+            ProviderFailure(message: lost, rawStopReason: "content_filter"),
+            ProviderFailure(message: lost, transportDomain: NSURLErrorDomain, transportCode: NSURLErrorServerCertificateUntrusted),
+        ] {
+            #expect(!NetworkRecovery.isLostConnection(failure))
+        }
+        #expect(!NetworkRecovery.namesLostConnection(ProviderFailure(message: "")))
+        #expect(!NetworkRecovery.namesLostConnection(ProviderFailure(message: "The build could not be started.")))
+        #expect(!NetworkRecovery.isFailedHandshake(ProviderFailure(
+            message: lost, transportDomain: NSURLErrorDomain, transportCode: NSURLErrorSecureConnectionFailed, shouldRetry: false,
+        )))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `an unclassified localized sentence continues without resubmitting user input`() async throws {
+        let text = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost).localizedDescription
+        // English Foundation prose is already retried by kwwk. The handshake
+        // tests above cover session recovery there without its long backoff.
+        guard !ProviderFailure(message: text).isRetryable,
+              NetworkRecovery.namesLostConnection(ProviderFailure(message: text)) else { return }
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let faux = await registerFauxProvider()
+        defer { faux.unregister() }
+        faux.setResponses([
+            .message(fauxAssistantMessage(blocks: [], stopReason: .error, errorMessage: text)),
+            .message(fauxAssistantMessage("Recovered.")),
+        ])
+        let session = try await Self.session(home, faux)
+        await session.setNetworkRetryDelayForTesting(.milliseconds(20))
+        let events = try await Self.events(of: session, prompt: "Hi")
+        #expect(faux.state.callCount == 2)
+        #expect(events.last == .finished(reason: .completed))
+        let transcript = try await session.log.readTranscript()
+        #expect(transcript.count(where: { $0.role == .user }) == 1)
+        await session.close()
+    }
+
+    // MARK: - kwwk continuation history and inline tool effects
+
+    @Test
+    func `discarding a failed tail preserves user input settled results and tool declarations`() {
+        let input = Message.user(UserMessage(text: "Create once", timestamp: 1))
+        let call = ToolCall(id: "once", name: "file_create", arguments: .object([:]))
+        let settled = Message.assistant(Self.message([.toolCall(call)], stopReason: .toolUse))
+        let result = Message.toolResult(ToolResultMessage(toolCallId: "once", toolName: "file_create", content: []))
+        let failed = Message.assistant(Self.failure(NSURLErrorSecureConnectionFailed).final)
+        let declaration = Message.system(SystemMessage())
+        let kept = NetworkRecovery.continuationMessages(afterFailureIn: [input, settled, result, failed, declaration])
+        #expect(kept == [input, settled, result, declaration])
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input]) == nil)
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input], allowUserTail: true) == [input])
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, settled], allowUserTail: true) == nil)
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, failed]) == [input])
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, .assistant(Self.message([]))]) == nil)
+    }
+
+    @Test
+    func `an inline tool result preserves its failed assistant and an unpaired inline effect cannot replay`() {
+        let input = Message.user(UserMessage(text: "Create once", timestamp: 1))
+        let call = ToolCall(id: "inline", name: "file_create", arguments: .object([:]), cursorExecResolved: true)
+        let failed = Message.assistant(Self.message([.toolCall(call)], stopReason: .error))
+        let result = Message.toolResult(ToolResultMessage(toolCallId: "inline", toolName: "file_create", content: []))
+        let messages = [input, failed, result]
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: messages) == messages)
+        #expect(ForkContext.hasCompleteToolResults(messages))
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: [input, failed]) == nil)
+        #expect(NetworkRecovery.continuationMessages(afterFailureIn: []) == nil)
+    }
 }

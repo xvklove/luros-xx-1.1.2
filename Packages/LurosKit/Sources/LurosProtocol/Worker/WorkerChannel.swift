@@ -2,6 +2,10 @@ import LurosCore
 import Darwin
 import Foundation
 
+/// A call deadline that compiles on iOS 15: the general `TimeSpan` under the
+/// worker channel's own name. `Duration` and `Task.sleep(for:)` need iOS 16.
+public typealias ChannelDeadline = TimeSpan
+
 /// One frame on a channel: a JSON header, a raw body, and descriptors
 /// passed with SCM_RIGHTS.
 ///
@@ -168,7 +172,7 @@ public final class WorkerChannel: @unchecked Sendable {
         descriptors: [OwnedDescriptor] = [],
         taskID: TaskID? = nil,
         resumed: Bool = false,
-        deadline: Duration? = nil,
+        deadline: ChannelDeadline? = nil,
     ) async throws -> (WireReply, [OwnedDescriptor]) {
         let id: UInt64 = stateLock.withLock {
             defer { nextID += 1 }
@@ -208,7 +212,7 @@ public final class WorkerChannel: @unchecked Sendable {
                     // Reply, cancellation, timeout and close all take the same
                     // continuation. Only the winner resumes it; late replies drop.
                     Task { [weak self] in
-                        try? await Task.sleep(for: deadline)
+                        try? await Task.sleep(nanoseconds: deadline.nanoseconds)
                         guard let self else { return }
                         let late = self.stateLock.withLock { self.pending.removeValue(forKey: id) }
                         late?.resume(throwing: LurosError(

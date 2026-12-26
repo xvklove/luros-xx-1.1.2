@@ -17,11 +17,15 @@ enum DistributionPublishing {
         var version: String
         /// The line a confirmation names it by.
         var title: String
+        var packageID: String?
+        var bootstrap: BuildBootstrap?
 
         init(path: String?, digest: String, packageID: String, version: String, bootstrap: BuildBootstrap) {
             self.path = path
             self.digest = digest
             self.version = version
+            self.packageID = packageID
+            self.bootstrap = bootstrap
             title = "\(packageID) \(version) (\(bootstrap.rawValue))"
         }
 
@@ -29,9 +33,19 @@ enum DistributionPublishing {
             path = apk.file.path
             digest = apk.digest
             version = apk.version
+            packageID = nil
+            bootstrap = nil
             let cfg = apk.configuration == .debug ? "Debug" : "Release"
             title = "\(apk.packageID) \(apk.version) (\(cfg))"
         }
+    }
+
+    /// Where the share sheet points: a bar button item or a view. Both are
+    /// `UIPopoverPresentationControllerSourceItem` on iOS 16; iOS 15 takes
+    /// them through `barButtonItem` or `sourceView`/`sourceRect`.
+    enum Anchor {
+        case barButtonItem(UIBarButtonItem)
+        case view(UIView)
     }
 
     /// The share sheet with the package, pointing at `anchor`; a share that
@@ -39,16 +53,47 @@ enum DistributionPublishing {
     static func share(
         _ item: Item,
         from presenter: UIViewController,
-        anchor: any UIPopoverPresentationControllerSourceItem,
+        anchor: Anchor,
         onShared: @escaping () -> Void = {},
     ) async {
         do {
-            let file = try await Task.detached {
-                try DistributionPackages.verify(path: item.path, digest: item.digest)
+            let prepared = try await Task.detached { () throws -> (URL, URL?) in
+                let original = try DistributionPackages.verify(path: item.path, digest: item.digest)
+                guard original.pathExtension.lowercased() == "deb", let packageID = item.packageID,
+                      let bootstrap = item.bootstrap,
+                      let name = PackageFileName.distribution(package: packageID, version: item.version, flavor: bootstrap.rawValue),
+                      original.lastPathComponent != name else { return (original, nil) }
+                let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
+                do {
+                    let copy = temporary.appendingPathComponent(name)
+                    try FileManager.default.copyItem(at: original, to: copy)
+                    return (copy, temporary)
+                } catch {
+                    try? FileManager.default.removeItem(at: temporary)
+                    throw error
+                }
             }.value
-            let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-            sheet.popoverPresentationController?.sourceItem = anchor
+            let sheet = UIActivityViewController(activityItems: [prepared.0], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                switch anchor {
+                case let .barButtonItem(item):
+                    if #available(iOS 16.0, *) {
+                        popover.sourceItem = item
+                    } else {
+                        popover.barButtonItem = item
+                    }
+                case let .view(view):
+                    if #available(iOS 16.0, *) {
+                        popover.sourceItem = view
+                    } else {
+                        popover.sourceView = view
+                        popover.sourceRect = view.bounds
+                    }
+                }
+            }
             sheet.completionWithItemsHandler = { _, completed, _, _ in
+                if let temporary = prepared.1 { try? FileManager.default.removeItem(at: temporary) }
                 guard completed else { return }
                 SharedPackages.record(item.digest)
                 onShared()

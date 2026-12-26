@@ -281,7 +281,7 @@ _FILE_COMPAT_PATCHES: dict[str, list[tuple[str, str]]] = {
             "if let activeHighlightRegion {\n                MainActor.assumeIsolated {\n                    (activeHighlightRegion.associatedObject as? CALayer)?.removeFromSuperlayer()\n                }\n            }",
         ),
     ],
-    "Vendor/packages/markdownview/Sources/MarkdownView/MarkdownTheme/MarkdownTheme.swift": [
+    "Packages/MarkdownView/Sources/MarkdownView/MarkdownTheme/MarkdownTheme.swift": [
         (
             "@MainActor static var `default`: MarkdownTheme = .init()",
             "static var `default`: MarkdownTheme = .init()",

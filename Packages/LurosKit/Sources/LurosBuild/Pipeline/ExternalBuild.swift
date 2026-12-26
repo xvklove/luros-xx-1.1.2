@@ -111,7 +111,7 @@ public enum ExternalBuild {
         }
 
         reporter.stage("verify", product: nil)
-        let deb = try onePackage(in: packages)
+        var deb = try onePackage(in: packages)
         let contents: DebArchiveReader.Contents
         let control: DebianControlFile
         do {
@@ -128,6 +128,17 @@ public enum ExternalBuild {
             throw BuildFailure(
                 "\(deb.lastPathComponent) is for \(control.architecture ?? "no architecture"), not \(expected), the \(inputs.bootstrap.rawValue) package architecture (LUROS_ARCHITECTURE)",
             )
+        }
+        guard let name = PackageFileName.distribution(package: packageID, version: version, flavor: inputs.bootstrap.rawValue) else {
+            throw BuildFailure("Package or Version cannot form a package file name")
+        }
+        let named = packages.appendingPathComponent(name)
+        if named != deb {
+            guard !FileManager.default.fileExists(atPath: named.path) else {
+                throw BuildFailure("the package folder already contains \(name)")
+            }
+            try FileManager.default.moveItem(at: deb, to: named)
+            deb = named
         }
         let bytes = try Data(contentsOf: deb)
         if cancellation.isCancelled {

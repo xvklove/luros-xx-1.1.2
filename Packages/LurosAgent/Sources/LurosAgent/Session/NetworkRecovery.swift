@@ -172,14 +172,74 @@ enum NetworkRecovery {
     /// A failure kwwk tries again and a missing route explains: a
     /// connection dropped, refused or timed out.
     static func isLostConnection(_ failure: ProviderFailure) -> Bool {
-        failure.isRetryable && [.transport, .timeout].contains(failure.category)
+        if failure.isRetryable, [.transport, .timeout].contains(failure.category) { return true }
+        return namesLostConnection(failure)
     }
+
+    /// A failure that kept only Foundation's localized connectivity sentence.
+    /// kwwk classifies English prose; a translated sentence can be `.unknown`.
+    /// Structured evidence and an explicit refusal to retry remain authoritative.
+    static func namesLostConnection(_ failure: ProviderFailure) -> Bool {
+        guard failure.httpStatus == nil, failure.providerCode == nil,
+              failure.transportDomain == nil, failure.transportCode == nil,
+              failure.rawStopReason == nil, failure.shouldRetry != false,
+              [.unknown, .transport, .timeout].contains(failure.category)
+        else { return false }
+        let text = failure.message.lowercased()
+        guard !text.isEmpty else { return false }
+        return lostConnectionSentences.contains { text.contains($0) }
+    }
+
+    /// Ask the system for its own wording, never keep a translated copy here.
+    /// Some platforms return one generic sentence for every code: that gives
+    /// us no evidence and must not make every failure a connectivity failure.
+    private static let lostConnectionSentences: [String] = {
+        let generic = NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown).localizedDescription.lowercased()
+        var seen: Set<String> = []
+        return [
+            NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
+            NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost,
+            NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff,
+            NSURLErrorTimedOut, NSURLErrorSecureConnectionFailed,
+        ].compactMap { code -> String? in
+            let sentence = NSError(domain: NSURLErrorDomain, code: code).localizedDescription.lowercased()
+            guard !sentence.isEmpty, sentence != generic, seen.insert(sentence).inserted else { return nil }
+            return sentence
+        }
+    }()
 
     /// `NSURLErrorSecureConnectionFailed`: a TLS handshake that failed, as
     /// one does while the network changes under it. A certificate that will
     /// not do (-1201 to -1206) is another failure, never asked again.
     static func isFailedHandshake(_ failure: ProviderFailure) -> Bool {
-        failure.transportDomain == NSURLErrorDomain && failure.transportCode == NSURLErrorSecureConnectionFailed
+        failure.shouldRetry != false && failure.httpStatus == nil && failure.providerCode == nil
+            && failure.transportDomain == NSURLErrorDomain && failure.transportCode == NSURLErrorSecureConnectionFailed
+    }
+
+    /// kwwk's `continue()` accepts user input or settled tool results, never
+    /// an assistant tail. Drop only an error reply whose calls never ran.
+    /// Cursor can execute inline before a failure: its retained result and
+    /// paired assistant must stay, and an unpaired inline call cannot replay.
+    static func continuationMessages(afterFailureIn messages: [Message], allowUserTail: Bool = false) -> [Message]? {
+        guard let index = messages.lastIndex(where: { $0.role != .system }) else { return nil }
+        var kept = messages
+        switch kept[index] {
+        case let .assistant(failed) where failed.stopReason == .error:
+            guard !failed.content.contains(where: { block in
+                if case let .toolCall(call) = block { return call.cursorExecResolved == true }
+                return false
+            }) else { return nil }
+            kept.remove(at: index)
+        case .user where allowUserTail:
+            break
+        case .toolResult:
+            break
+        default:
+            return nil
+        }
+        guard let last = kept.last(where: { $0.role != .system }),
+              last.role == .user || last.role == .toolResult else { return nil }
+        return kept
     }
 
     /// Hands each attempt's events to `out` as they come, and its end once

@@ -125,7 +125,7 @@ public enum ProviderResolver {
     /// and a message that changes its provider wait on it, with the app's
     /// send behind them, and kwwk's own request gives a connection that
     /// answers nothing five minutes.
-    public static let exchangeWait: Duration = .seconds(20)
+    public static let exchangeWait: TimeSpan = .seconds(20)
 
     /// What the app's model settings override on the model's own record. A
     /// figure that is not positive leaves the record's alone; a switch that is
@@ -179,7 +179,7 @@ public enum ProviderResolver {
         _ configuration: ProviderConfiguration,
         credentials: any CredentialSource,
         network: NetworkPath = .system,
-        wait: Duration = exchangeWait,
+        wait: TimeSpan = exchangeWait,
         modelParameters: AgentModelParameters? = nil,
         quotaStore: QuotaCacheStore? = nil,
         dataRoot: LurosDataRoot? = nil,

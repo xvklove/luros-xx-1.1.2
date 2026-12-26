@@ -1221,9 +1221,13 @@ final class LiquidGlassMorphMenu: UIView {
                     let isDestructive = action.attributes.contains(.destructive)
                     let isDisabled = action.attributes.contains(.disabled)
                     let isSelected = action.state == .on
+                    var subtitle: String?
+                    if #available(iOS 16.0, *) {
+                        subtitle = action.subtitle
+                    }
                     let row = MorphMenuRow(
                         title: action.title,
-                        subtitle: action.subtitle,
+                        subtitle: subtitle,
                         image: isSelected ? UIImage(systemName: "checkmark") : action.image,
                         isDestructive: isDestructive,
                         isDisabled: isDisabled,
@@ -1232,15 +1236,21 @@ final class LiquidGlassMorphMenu: UIView {
                         guard let self else { return }
                         let sender = self.senderAnchor
                         self.dismiss(animated: true) {
-                            action.performWithSender(sender, target: nil)
+                            if #available(iOS 16.0, *) {
+                                action.performWithSender(sender, target: nil)
+                            }
                         }
                     }
                     menuStackView.addArrangedSubview(row)
                     totalHeight += row.rowHeight
                 } else if let submenu = element as? UIMenu {
+                    var subtitle: String?
+                    if #available(iOS 16.0, *) {
+                        subtitle = submenu.subtitle
+                    }
                     let row = MorphMenuRow(
                         title: submenu.title,
-                        subtitle: submenu.subtitle,
+                        subtitle: subtitle,
                         image: submenu.image ?? UIImage(systemName: "chevron.right"),
                         isDestructive: false,
                         isDisabled: false,

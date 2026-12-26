@@ -15,6 +15,7 @@ import struct LurosProtocol.AndroidInstallAPKRequest
 import struct LurosProtocol.AndroidLogcatRequest
 import struct LurosProtocol.AndroidPairRequest
 import enum LurosProtocol.AgentRunMode
+import struct LurosProtocol.TimeSpan
 import Foundation
 import KWWKAgent
 import KWWKAI
@@ -1591,7 +1592,7 @@ actor ToolRunner {
     /// How long a cancelled call has to end in its own words (an approval
     /// denied, a command's output up to where it was stopped) before the
     /// run stops waiting for it.
-    static let stopGrace: Duration = .seconds(2)
+    static let stopGrace: TimeSpan = .seconds(2)
 
     /// Runs `body` until it answers or the call is cancelled. Cancelled, the
     /// body is cancelled too, and `grace` later its answer is no longer
@@ -1600,7 +1601,7 @@ actor ToolRunner {
     /// take effect.
     static func untilCancelled<T: Sendable>(
         _ cancellation: CancellationHandle?,
-        grace: Duration = stopGrace,
+        grace: TimeSpan = stopGrace,
         _ body: @escaping @Sendable () async throws -> T,
     ) async throws -> T {
         let race = Deadline.Race<T>()
@@ -1614,7 +1615,7 @@ actor ToolRunner {
         let stop: @Sendable () -> Void = {
             work.cancel()
             Task {
-                try? await Task.sleep(for: grace)
+                try? await Task.sleep(nanoseconds: grace.nanoseconds)
                 race.finish(.failure(CancellationError()))
             }
         }

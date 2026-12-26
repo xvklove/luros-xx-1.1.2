@@ -434,7 +434,11 @@ final class GitHubSkillsController: TableController, UITextFieldDelegate {
                 let time = resetsAt.formatted(date: .omitted, time: .shortened)
                 sentence = String(localized: "GitHub limits how often it can be read without signing in. Try again after \(time).")
             } else if let retryAfter, retryAfter > 0 {
-                let wait = Duration.seconds(retryAfter).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+                let formatter = DateComponentsFormatter()
+                formatter.unitsStyle = .full
+                formatter.allowedUnits = [.minute, .second]
+                formatter.zeroFormattingBehavior = .dropAll
+                let wait = formatter.string(from: TimeInterval(retryAfter)) ?? "\(retryAfter) seconds"
                 sentence = String(localized: "GitHub asked Luros to wait. Try again in \(wait).")
             } else {
                 sentence = String(localized: "GitHub limits how often it can be read without signing in. Try again in a few minutes.")

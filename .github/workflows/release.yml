@@ -1,7 +1,7 @@
 # Tag vX.Y.Z → the packages CI built for the tagged commit, published.
 #
 # Nothing is tested or compiled here. The push of the tag ran `ci.yml` on the
-# same commit, which built the IDE's two packages and every extension,
+# same commit, which built the IDE's three packages and every extension,
 # verified them and kept them as the artifact `luros-<sha>`. The tag publishes
 # that artifact, and only once that run has succeeded. What ships is the file
 # CI verified, not a second build of the same commit. `make harness` is run on
@@ -10,7 +10,7 @@
 # The commit says its version (`make set-version`, the release notes, then
 # the tag), and the IDE's packages CI built are named for it: when they are
 # not named for the tag, nothing is published. The release carries exactly
-# one roothide and one rootless package, the assembler's
+# one roothide, one rootless and one rootful package, the assembler's
 # corresponding-source archive beside them (it is GPL-2.0), and
 # `SHA256SUMS` — the extensions, the templates and the dSYMs stay in CI's
 # artifact, because the app carries the first two inside itself.
@@ -93,12 +93,13 @@ jobs:
             fi
             echo "${matches[0]}"
           }
-          files=("com.fluoxetine.luros_${version}_iphoneos-arm64e.deb"
-                 "com.fluoxetine.luros_${version}_iphoneos-arm64.deb")
+          files=("com.fluoxetine.luros-${version}-roothide-arm64e.deb"
+                 "com.fluoxetine.luros-${version}-rootless-arm64.deb"
+                 "com.fluoxetine.luros-${version}-rootful-arm.deb")
           # The development extensions, the templates and the dSYMs stay in
           # CI's artifact: the app carries the extensions and the templates
           # inside itself, so no reader installs them, and a symbolication uses
-          # the build's own dSYM. What the release keeps beside the two
+          # the build's own dSYM. What the release keeps beside the three
           # packages is the assembler's corresponding source — Keystone is
           # GPLv2 and its binary ships inside the app — and SHA256SUMS.
           assembler="$(one "com.fluoxetine.luros.agent-tools.assembler_*_iphoneos-arm64.deb")"
@@ -123,8 +124,8 @@ jobs:
             cp "Documents/Releases/$version.md" "$notes"
           else
             cat > "$notes" <<NOTES
-          Luros $version, for roothide and for rootless (/var/jb) bootstraps,
-          with its development and agent tool extensions.
+          Luros $version, for roothide, rootless (/var/jb) and rootful (/)
+          bootstraps, with its development and agent tool extensions.
 
           SHA-256 sums are in \`SHA256SUMS\`.
           NOTES

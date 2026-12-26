@@ -50,7 +50,7 @@ enum PromptRewriter {
     /// How long the whole rewrite may take. A composer waiting on a magic wand
     /// is worse than no magic wand, and a reader who wanted to send can still
     /// send.
-    private static let timeout: Duration = .seconds(45)
+    private static let timeout: TimeSpan = .seconds(45)
 
     static func rewrite(
         _ request: AgentRewritePromptRequest,
@@ -89,7 +89,7 @@ enum PromptRewriter {
 
         let cancellation = CancellationHandle()
         let deadline = Task {
-            do { try await Task.sleep(for: timeout) } catch { return }
+            do { try await Task.sleep(nanoseconds: timeout.nanoseconds) } catch { return }
             cancellation.cancel()
         }
         defer { deadline.cancel() }

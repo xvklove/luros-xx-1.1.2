@@ -39,7 +39,8 @@ esac
 case "$flavor" in
 roothide) architecture=iphoneos-arm64e; install_prefix= ;;
 rootless) architecture=iphoneos-arm64; install_prefix=/var/jb ;;
-*) echo "error: unknown flavor $flavor; use roothide or rootless" >&2; exit 64 ;;
+rootful) architecture=iphoneos-arm; install_prefix= ;;
+*) echo "error: unknown flavor $flavor; use roothide, rootless or rootful" >&2; exit 64 ;;
 esac
 
 packaging="$extension_root/Packaging/$tool"

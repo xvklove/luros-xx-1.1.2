@@ -36,17 +36,58 @@ struct ChatsProvider: TimelineProvider {
 }
 
 struct ChatsWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
     let snapshot: ChatWidgetSnapshot
 
     var body: some View {
-        // Tinted home screens and lock screen accessories draw the widget in
-        // the system's own tone: a hand-picked ink turns into however dark it
-        // happens to be, so the content asks the system instead.
-        let theme = WidgetTheme(colorScheme, tinted: renderingMode != .fullColor)
+        Group {
+            // widgetRenderingMode is an iOS 16 API, read only inside a view
+            // marked @available(iOS 16.0, *): a stored @Environment property
+            // cannot carry @available on its own. iOS 15 widgets are always
+            // full colour and never reference that key path.
+            if #available(iOS 16.0, *) {
+                TintedChatsWidgetView(snapshot: snapshot)
+            } else {
+                PlainChatsWidgetView(snapshot: snapshot)
+            }
+        }
+    }
+}
+
+/// iOS 16+ reads the rendering mode so tinted widgets use the system ink.
+@available(iOS 16.0, *)
+private struct TintedChatsWidgetView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let snapshot: ChatWidgetSnapshot
+
+    var body: some View {
+        ChatsWidgetContent(
+            snapshot: snapshot,
+            theme: WidgetTheme(colorScheme, tinted: renderingMode != .fullColor),
+        )
+    }
+}
+
+/// iOS 15 home screen widgets are always full colour.
+private struct PlainChatsWidgetView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let snapshot: ChatWidgetSnapshot
+
+    var body: some View {
+        ChatsWidgetContent(
+            snapshot: snapshot,
+            theme: WidgetTheme(colorScheme, tinted: false),
+        )
+    }
+}
+
+/// The shared rendering for both availability branches.
+private struct ChatsWidgetContent: View {
+    @Environment(\.widgetFamily) private var family
+    let snapshot: ChatWidgetSnapshot
+    let theme: WidgetTheme
+
+    var body: some View {
         Group {
             switch family {
             case .systemSmall:
@@ -81,7 +122,7 @@ private struct SmallChatView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .widgetAccentable()
+                .modifier(WidgetAccentModifier())
                 Text(verbatim: chat.title)
                     .font(.rounded(.callout, .semibold))
                     .lineLimit(2)
